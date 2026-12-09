@@ -8,12 +8,12 @@ import re
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 
-from backend.app.deployment.models import (
+from .models import (
     ReadinessCheckItem,
     DeploymentReadinessReport,
     ReadinessStatus
 )
-from backend.app.models import Project
+from ..models import Project
 
 
 class DeploymentVerifier:

@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
-  Rocket, Shield, ShieldCheck, ShieldAlert, RefreshCw, ChevronDown, ChevronUp,
+  Rocket, ShieldCheck, RefreshCw, ChevronDown, ChevronUp,
   CheckCircle, XCircle, AlertTriangle, Clock, ExternalLink, RotateCcw,
-  Terminal, Server, Package, Zap, Eye, Lock, Unlock
+  Terminal, Server, Package, Lock, Unlock
 } from 'lucide-react';
 import {
   Project,
@@ -80,7 +80,7 @@ function ReadinessGauge({ score, status }: { score: number; status: string }) {
 
 // ─── Main Component ──────────────────────────────────────────────────────────
 
-export function DeploymentPanel({ project, onRefreshProject }: DeploymentPanelProps) {
+export function DeploymentPanel({ project }: DeploymentPanelProps) {
   const [view, setView] = useState<PanelView>('overview');
   const [state, setState] = useState<DeploymentState | null>(null);
   const [stack, setStack] = useState<ProjectStackDetection | null>(null);
@@ -183,7 +183,7 @@ export function DeploymentPanel({ project, onRefreshProject }: DeploymentPanelPr
     setActionLoading('rollback_' + (deploymentId || 'latest'));
     setError(null);
     try {
-      const record = await rollbackDeployment(project.id, deploymentId);
+      await rollbackDeployment(project.id, deploymentId);
       const h = await getDeploymentHistory(project.id);
       setHistory(h);
       const s = await getDeploymentStatus(project.id);

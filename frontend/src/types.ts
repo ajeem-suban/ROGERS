@@ -503,3 +503,69 @@ export interface DeploymentState {
   history: DeploymentRecord[];
 }
 
+export type SupportedProvider =
+  | 'openai'
+  | 'gemini'
+  | 'anthropic'
+  | 'huggingface'
+  | 'groq'
+  | 'other';
+
+export interface UserProfilePublic {
+  id: string;
+  email: string;
+  display_name: string;
+  picture_url?: string | null;
+  status: string;
+  created_at: string;
+  last_login_at?: string | null;
+  connected_providers: string[];
+}
+
+export interface UserPreferences {
+  user_id: string;
+  theme: 'dark' | 'light' | 'system';
+  default_ai_provider: string;
+  default_model: string;
+  privacy_notice_acknowledged_at?: string | null;
+  updated_at: string;
+}
+
+export interface AuthMeResponse {
+  authenticated: boolean;
+  google_configured: boolean;
+  user?: UserProfilePublic | null;
+  preferences?: UserPreferences | null;
+  csrf_token?: string | null;
+}
+
+export interface CredentialMetadata {
+  id: string;
+  provider: SupportedProvider;
+  label: string;
+  masked_key: string;
+  key_version: number;
+  created_at: string;
+  updated_at: string;
+  last_tested_at?: string | null;
+}
+
+export interface CredentialTestResponse {
+  credential_id: string;
+  provider: string;
+  valid_format: boolean;
+  message: string;
+  tested_at: string;
+}
+
+export interface PrivacyDataSummary {
+  user_id: string;
+  stored_categories: string[];
+  active_sessions_count: number;
+  encrypted_credentials_count: number;
+  owned_projects_count: number;
+  audit_events_count: number;
+  backup_retention_policy: string;
+  legal_notice: string;
+}
+

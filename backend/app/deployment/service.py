@@ -9,11 +9,11 @@ from pathlib import Path
 from typing import Optional, Dict, Any, List
 from datetime import datetime, timezone
 
-from backend.app.models import Project
-from backend.app.storage import ProjectStorage
-from backend.app.scaffolder import GENERATED_BASE_DIR, slugify
-from backend.app.implementation.service import create_snapshot_backup, restore_snapshot
-from backend.app.deployment.models import (
+from ..models import Project
+from ..storage import ProjectStorage
+from ..scaffolder import GENERATED_BASE_DIR, resolve_project_dir, slugify
+from ..implementation.service import create_snapshot_backup, restore_snapshot
+from .models import (
     DeploymentPlatform,
     ProjectStackDetection,
     ReadinessCheckItem,
@@ -23,9 +23,9 @@ from backend.app.deployment.models import (
     DeploymentRecord,
     DeploymentState
 )
-from backend.app.deployment.detector import StackDetector
-from backend.app.deployment.verifier import DeploymentVerifier
-from backend.app.deployment.providers import (
+from .detector import StackDetector
+from .verifier import DeploymentVerifier
+from .providers import (
     BaseDeploymentProvider,
     DockerDeploymentProvider,
     RenderDeploymentProvider,
@@ -54,8 +54,7 @@ class DeploymentService:
 
     @classmethod
     def _get_project_dir(cls, project: Project) -> Path:
-        slug = slugify(project.name)
-        return GENERATED_BASE_DIR / slug
+        return resolve_project_dir(project)
 
     @classmethod
     def get_state(cls, project: Project) -> DeploymentState:

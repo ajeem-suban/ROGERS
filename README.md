@@ -576,3 +576,52 @@ to:
 # 🛡️ **ROGERS — Assemble.**
 
 # ROGERS
+
+---
+
+## 🛠️ Verified Local Setup, Testing & Security Reference
+
+### Prerequisites
+- **Python:** 3.11+ (`backend\.venv` or root `.venv`)
+- **Node.js & npm:** Node 18+ / npm (for frontend build and Vite dev server)
+- **Git:** Required for Slice 6 repository publishing features
+
+### Environment Variables
+- `ROGERS_CORS_ORIGINS` (optional): Comma-separated extra allowed CORS origins (defaults to local Vite/Uvicorn origins on `localhost` / `127.0.0.1`).
+- `VITE_GOOGLE_CLIENT_ID`: Google OAuth 2.0 Client ID used by the frontend Google Sign-In flow.
+- `PORT` / `HOST` (optional for `run.py`): Defaults to `127.0.0.1:8000`.
+
+### Backend Startup
+```powershell
+cd D:\ROGERS\backend
+.\.venv\Scripts\uvicorn app.main:app --reload --port 8000
+```
+- Liveness probe: `GET http://127.0.0.1:8000/health` -> `{"status":"OK"}`
+- Detailed health: `GET http://127.0.0.1:8000/api/health`
+- API docs: `http://127.0.0.1:8000/docs`
+
+### Frontend Build & Dev Server
+```powershell
+cd D:\ROGERS\frontend
+npm install
+npm run build      # Runs tsc && vite build -> outputs to frontend/dist
+npm run dev        # Starts Vite dev server (default port 5173, proxies /api -> 127.0.0.1:8000)
+```
+When `frontend/dist` is built, the FastAPI backend also serves the full UI directly at `http://127.0.0.1:8000/`.
+
+### Running Tests
+```powershell
+cd D:\ROGERS
+.\.venv\Scripts\pytest.exe -q
+```
+
+### Security & Documentation Reports
+- [SECURITY_AUDIT.md](SECURITY_AUDIT.md) — OWASP Top 10 review, scanner status, and remediations
+- [TEST_REPORT.md](TEST_REPORT.md) — Automated, live HTTP, and browser QA results
+- [PROJECT_STATUS.md](PROJECT_STATUS.md) — Current readiness status and demonstration checklist
+- `security-reports/` — Machine-readable scan outputs (`ruff-security.json`, `ruff-security-retest.json`, `consolidated-findings.json`)
+
+### Known Limitations
+- Google Sign-In is an intentional placeholder modal until Google OAuth credentials are supplied.
+- Default AI provider runs in `builtin-expert` offline mode unless external provider keys are configured.
+- Local single-user tool: `/api/projects` endpoints do not yet enforce multi-user authentication.

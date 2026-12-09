@@ -1,11 +1,19 @@
 import logging
+import os
+import re
+from contextlib import asynccontextmanager
 from pathlib import Path
-from fastapi import FastAPI
+from typing import List
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 
 from .routes.projects import router as projects_router
+from .routes.health import router as health_router
+from .routes.auth import router as auth_router
+from .routes.keys import router as keys_router
+from .routes.privacy import router as privacy_router
 from .providers.factory import get_ai_provider
 
 logging.basicConfig(
@@ -14,47 +22,148 @@ logging.basicConfig(
 )
 logger = logging.getLogger("rogers")
 
-app = FastAPI(
-    title="ROGERS — AI Project Orchestrator",
-    description="Transforms software project ideas into structured, actionable engineering blueprints.",
-    version="0.1.0"
-)
+_LOCAL_DEV_ORIGINS = [
+    "http://localhost:5173",
+    "http://localhost:5174",
+    "http://127.0.0.1:5173",
+    "http://127.0.0.1:5174",
+    "http://localhost:8000",
+    "http://127.0.0.1:8000",
+]
 
-# CORS middleware for local frontend dev
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-# Include API Routers
-app.include_router(projects_router)
+_ORIGIN_RE = re.compile(r"^https?://[A-Za-z0-9.\-]+(:\d{1,5})?$")
 
 
-@app.get("/api/health")
-async def health_check():
-    provider = get_ai_provider()
-    return {
-        "status": "healthy",
-        "service": "ROGERS AI Project Orchestrator",
-        "version": "0.1.0",
-        "active_provider": provider.name
-    }
+def get_cors_origins() -> List[str]:
+    """Builds and validates the CORS origin allowlist for the active environment."""
+    env_mode = os.getenv("ROGERS_ENV", "development").lower().strip()
+    raw_extra = os.getenv("ROGERS_CORS_ORIGINS", "")
+    extra_origins: List[str] = []
+
+    for item in raw_extra.split(","):
+        origin = item.strip()
+        if not origin:
+            continue
+        if origin == "*" or not _ORIGIN_RE.match(origin):
+            raise RuntimeError(
+                f"Invalid CORS origin '{origin}'. Origins must be explicit scheme://host[:port] values without wildcards or paths."
+            )
+        extra_origins.append(origin)
+
+    if env_mode == "production":
+        for origin in extra_origins:
+            lower = origin.lower()
+            if not lower.startswith("https://"):
+                raise RuntimeError(
+                    f"Invalid production CORS origin '{origin}': HTTPS is required in production."
+                )
+            host_part = lower.split("://", 1)[1].split(":", 1)[0]
+            if host_part in ("localhost", "127.0.0.1", "0.0.0.0", "::1"):
+                raise RuntimeError(
+                    f"Invalid production CORS origin '{origin}': localhost/loopback origins are forbidden in production."
+                )
+        return extra_origins
+    return _LOCAL_DEV_ORIGINS + extra_origins
 
 
-# Serve built frontend if available
-FRONTEND_DIST = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
-if FRONTEND_DIST.exists():
-    app.mount("/assets", StaticFiles(directory=FRONTEND_DIST / "assets"), name="assets")
+def validate_security_startup_config() -> None:
+    """Fails fast if auth, HTTPS cookies, or CORS are misconfigured for production."""
+    require_auth = os.getenv("ROGERS_REQUIRE_AUTH", "false").lower() in ("true", "1", "yes")
+    google_cid = (
+        os.getenv("ROGERS_GOOGLE_CLIENT_ID", "").strip()
+        or os.getenv("VITE_GOOGLE_CLIENT_ID", "").strip()
+    )
+    env_mode = os.getenv("ROGERS_ENV", "development").lower().strip()
+    cookie_secure = os.getenv("ROGERS_COOKIE_SECURE", "").lower() in ("true", "1", "yes")
 
-    @app.get("/{full_path:path}")
-    async def serve_spa(full_path: str):
-        # Don't intercept API routes
-        if full_path.startswith("api/"):
-            return {"detail": "Not found"}
-        target_file = FRONTEND_DIST / full_path
-        if target_file.is_file():
-            return FileResponse(target_file)
-        return FileResponse(FRONTEND_DIST / "index.html")
+    if env_mode == "production":
+        if not require_auth:
+            raise RuntimeError(
+                "Invalid configuration: ROGERS_ENV=production requires ROGERS_REQUIRE_AUTH=true."
+            )
+        if not google_cid:
+            raise RuntimeError(
+                "Invalid configuration: ROGERS_ENV=production requires ROGERS_GOOGLE_CLIENT_ID."
+            )
+        if not cookie_secure:
+            raise RuntimeError(
+                "Invalid configuration: ROGERS_ENV=production requires ROGERS_COOKIE_SECURE=true."
+            )
+    elif require_auth and not google_cid:
+        raise RuntimeError(
+            "Invalid configuration: ROGERS_REQUIRE_AUTH=true requires ROGERS_GOOGLE_CLIENT_ID."
+        )
+
+    # Validate CORS origin format at startup
+    get_cors_origins()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    validate_security_startup_config()
+    yield
+
+
+def create_app() -> FastAPI:
+    application = FastAPI(
+        title="ROGERS — AI Project Orchestrator",
+        description="Transforms software project ideas into structured, actionable engineering blueprints.",
+        version="0.1.0",
+        lifespan=lifespan,
+    )
+
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=get_cors_origins(),
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "Authorization", "X-CSRF-Token"],
+    )
+
+    @application.middleware("http")
+    async def add_security_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+        return response
+
+    # Include API Routers
+    application.include_router(projects_router)
+    application.include_router(health_router)
+    application.include_router(auth_router)
+    application.include_router(keys_router)
+    application.include_router(privacy_router)
+
+    @application.get("/api/health")
+    async def health_check():
+        provider = get_ai_provider()
+        return {
+            "status": "healthy",
+            "service": "ROGERS AI Project Orchestrator",
+            "version": "0.1.0",
+            "active_provider": provider.name,
+        }
+
+    # Serve built frontend if available
+    frontend_dist = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
+    if frontend_dist.exists():
+        application.mount("/assets", StaticFiles(directory=frontend_dist / "assets"), name="assets")
+
+        @application.get("/{full_path:path}")
+        async def serve_spa(full_path: str):
+            if full_path.startswith("api/"):
+                raise HTTPException(status_code=404, detail="Not found")
+            dist_root = frontend_dist.resolve()
+            target_file = (frontend_dist / full_path).resolve()
+            if not target_file.is_relative_to(dist_root):
+                raise HTTPException(status_code=403, detail="Forbidden")
+            if target_file.is_file():
+                return FileResponse(target_file)
+            return FileResponse(frontend_dist / "index.html")
+
+    return application
+
+
+app = create_app()

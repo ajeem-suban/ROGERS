@@ -15,7 +15,7 @@ async def test_spa_and_static_serving():
         # 1. Root SPA HTML
         res = await ac.get("/")
         assert res.status_code == 200
-        assert "ROGERS — AI Project Orchestrator" in res.text
+        assert "ROGERS — Strategic AI Command Center" in res.text
         assert "root" in res.text
 
         # 2. Health check still works

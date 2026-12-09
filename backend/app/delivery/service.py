@@ -5,10 +5,10 @@ import hashlib
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple, Set
+from typing import Any, Dict, List, Optional, Tuple, Set
 
 from ..models import Project
-from ..scaffolder import GENERATED_BASE_DIR, slugify
+from ..scaffolder import GENERATED_BASE_DIR, resolve_project_dir, slugify
 from .models import DeliveryPackageMetadata, MissionReport, VerificationSummary
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
@@ -278,7 +278,7 @@ def create_delivery_package(project: Project) -> DeliveryPackageMetadata:
     and computes a cryptographic SHA-256 integrity hash.
     """
     project_slug = slugify(project.name)
-    project_dir = GENERATED_BASE_DIR / project_slug
+    project_dir = resolve_project_dir(project)
 
     if not project_dir.exists() or not project_dir.is_dir():
         raise PackagingError(
@@ -301,11 +301,18 @@ def create_delivery_package(project: Project) -> DeliveryPackageMetadata:
             "At least one development task must be implemented and verified before packaging."
         )
 
-    DIST_PACKAGES_DIR.mkdir(parents=True, exist_ok=True)
+    pkg_dir = (
+        (DIST_PACKAGES_DIR / "users" / project.owner_user_id).resolve()
+        if project.owner_user_id
+        else DIST_PACKAGES_DIR.resolve()
+    )
+    if not pkg_dir.is_relative_to(DIST_PACKAGES_DIR.resolve()):
+        raise PackagingError("Invalid package output directory.")
+    pkg_dir.mkdir(parents=True, exist_ok=True)
 
     timestamp_str = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-    package_filename = f"{project_slug}-delivery-{timestamp_str}.zip"
-    package_path = DIST_PACKAGES_DIR / package_filename
+    package_filename = f"{project_slug}-{project.id[:8]}-delivery-{timestamp_str}.zip"
+    package_path = pkg_dir / package_filename
 
     # Generate embedded VERIFICATION_REPORT.md
     report_content = generate_verification_report_markdown(project, verification)

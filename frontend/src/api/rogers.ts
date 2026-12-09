@@ -24,10 +24,27 @@ import {
   DeploymentPlan,
   DeploymentRecord,
   DeploymentState,
-  DeploymentPlatform
+  DeploymentPlatform,
+  AuthMeResponse,
+  CredentialMetadata,
+  CredentialTestResponse,
+  PrivacyDataSummary,
+  SupportedProvider,
+  UserPreferences,
+  UserProfilePublic
 } from '../types';
 
 const BASE_URL = '/api';
+let inMemoryCsrfToken: string | null = null;
+
+function readCookie(name: string): string | null {
+  const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+export function setCsrfToken(token: string | null): void {
+  inMemoryCsrfToken = token;
+}
 
 export class RogersApiError extends Error {
   status?: number;
@@ -39,14 +56,25 @@ export class RogersApiError extends Error {
 }
 
 async function request<T>(endpoint: string, options?: RequestInit): Promise<T> {
+  const method = (options?.method || 'GET').toUpperCase();
+  const csrfHeaders: Record<string, string> = {};
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+    const csrf = inMemoryCsrfToken || readCookie('rogers_csrf');
+    if (csrf) {
+      csrfHeaders['X-CSRF-Token'] = csrf;
+    }
+  }
+
   let response: Response;
   try {
     response = await fetch(`${BASE_URL}${endpoint}`, {
+      credentials: 'include',
+      ...options,
       headers: {
         'Content-Type': 'application/json',
+        ...csrfHeaders,
         ...options?.headers,
       },
-      ...options,
     });
   } catch {
     throw new RogersApiError(
@@ -418,4 +446,133 @@ export async function rollbackDeployment(
 /** Returns the full chronological deployment audit history. */
 export async function getDeploymentHistory(projectId: string): Promise<DeploymentRecord[]> {
   return request<DeploymentRecord[]>(`/projects/${projectId}/deployment/history`);
+}
+
+export async function getSystemHealth(): Promise<{
+  status: string;
+  service: string;
+  version: string;
+  active_provider: string;
+}> {
+  return request('/health');
+}
+
+// ─── Authentication, Encrypted Vault & Privacy API ──────────────────────────
+
+export async function getAuthMe(): Promise<AuthMeResponse> {
+  const res = await request<AuthMeResponse>('/auth/me');
+  if (res.csrf_token) {
+    setCsrfToken(res.csrf_token);
+  }
+  return res;
+}
+
+export async function signInWithGoogleToken(credential: string): Promise<AuthMeResponse> {
+  const res = await request<AuthMeResponse>('/auth/google', {
+    method: 'POST',
+    body: JSON.stringify({ credential }),
+  });
+  if (res.csrf_token) {
+    setCsrfToken(res.csrf_token);
+  }
+  return res;
+}
+
+export async function logoutSession(): Promise<void> {
+  await request<{ status: string }>('/auth/logout', { method: 'POST' });
+  setCsrfToken(null);
+}
+
+export async function revokeAllSessions(): Promise<{ status: string; revoked_count: number }> {
+  const res = await request<{ status: string; revoked_count: number }>(
+    '/auth/sessions/revoke-all',
+    { method: 'POST' }
+  );
+  setCsrfToken(null);
+  return res;
+}
+
+export async function listCredentials(): Promise<CredentialMetadata[]> {
+  return request<CredentialMetadata[]>('/keys');
+}
+
+export async function addCredential(
+  provider: SupportedProvider,
+  label: string,
+  apiKey: string
+): Promise<CredentialMetadata> {
+  return request<CredentialMetadata>('/keys', {
+    method: 'POST',
+    body: JSON.stringify({ provider, label, api_key: apiKey }),
+  });
+}
+
+export async function testCredential(credentialId: string): Promise<CredentialTestResponse> {
+  return request<CredentialTestResponse>(`/keys/${credentialId}/test`, {
+    method: 'POST',
+  });
+}
+
+export async function updateCredential(
+  credentialId: string,
+  payload: { label?: string; api_key?: string }
+): Promise<CredentialMetadata> {
+  return request<CredentialMetadata>(`/keys/${credentialId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteCredential(credentialId: string): Promise<void> {
+  return request<void>(`/keys/${credentialId}`, { method: 'DELETE' });
+}
+
+export async function rotateVaultDek(): Promise<{ status: string; key_version: number }> {
+  return request<{ status: string; key_version: number }>('/keys/rotate-dek', {
+    method: 'POST',
+  });
+}
+
+export async function getPrivacyDataSummary(): Promise<PrivacyDataSummary> {
+  return request<PrivacyDataSummary>('/privacy/data-summary');
+}
+
+export async function exportPrivacyData(): Promise<Record<string, any>> {
+  return request<Record<string, any>>('/privacy/export');
+}
+
+export async function updateProfile(displayName: string): Promise<UserProfilePublic> {
+  return request<UserProfilePublic>('/privacy/profile', {
+    method: 'PATCH',
+    body: JSON.stringify({ display_name: displayName }),
+  });
+}
+
+export async function updatePreferences(payload: {
+  theme?: 'dark' | 'light' | 'system';
+  default_ai_provider?: string;
+  default_model?: string;
+  acknowledge_privacy_notice?: boolean;
+}): Promise<UserPreferences> {
+  return request<UserPreferences>('/privacy/preferences', {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteAccount(deleteOwnedProjects: boolean = true): Promise<{
+  status: string;
+  deleted_projects: number;
+  backup_note: string;
+}> {
+  const res = await request<{
+    status: string;
+    deleted_projects: number;
+    backup_note: string;
+  }>('/privacy/account', {
+    method: 'DELETE',
+    body: JSON.stringify({ confirm: 'DELETE', delete_owned_projects: deleteOwnedProjects }),
+  });
+  setCsrfToken(null);
+  return res;
 }

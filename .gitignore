@@ -13,6 +13,8 @@ dist/
 
 # Data / Runtime
 data/*.tmp
+data/security/
+*.dpapi
 .env
 .env.local
 
@@ -23,3 +25,18 @@ data/*.tmp
 # Packages & Delivery
 dist_packages/
 *.zip
+
+
+
+# Local project data and generated snapshots
+data/projects.json
+generated_projects/*/.rogers/snapshots/
+security-reports/
+
+# Local environment files
+.env
+.env.*
+!.env.example
+frontend/.env
+frontend/.env.*
+!frontend/.env.example

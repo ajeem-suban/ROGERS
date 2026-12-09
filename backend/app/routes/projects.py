@@ -1,7 +1,7 @@
 import uuid
 from typing import List, Optional
 from pathlib import Path
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import FileResponse
 
 from ..models import (
@@ -65,14 +65,60 @@ from ..deployment.models import (
 )
 from ..deployment.service import DeploymentService, DeploymentExecutionError
 from ..storage import ProjectStorage
+from ..security.audit import log_security_event
+from ..security.dependencies import get_optional_user, verify_optional_csrf
+from ..security.models import UserProfile
 from ..orchestrator import BlueprintOrchestrator, OrchestratorError
-from ..scaffolder import ProjectScaffolder, GENERATED_BASE_DIR, slugify
+from ..scaffolder import ProjectScaffolder, GENERATED_BASE_DIR, resolve_project_dir, slugify
 
-router = APIRouter(prefix="/api/projects", tags=["projects"])
+
+def enforce_project_isolation(
+    request: Request,
+    user: Optional[UserProfile] = Depends(verify_optional_csrf),
+) -> None:
+    """Enforces per-user project ownership and CSRF across all /api/projects routes."""
+    project_id = request.path_params.get("project_id")
+    if not project_id:
+        return
+    project = ProjectStorage.get_by_id(project_id)
+    if not project:
+        return
+    if user is not None:
+        if project.owner_user_id != user.id:
+            log_security_event(
+                "project_access_denied",
+                user_id=user.id,
+                outcome="blocked",
+                detail=f"Attempted access to project '{project_id}' owned by another user.",
+            )
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Project '{project_id}' not found.",
+            )
+    elif project.owner_user_id is not None:
+        log_security_event(
+            "project_access_denied",
+            outcome="blocked",
+            detail=f"Unauthenticated access attempt to private project '{project_id}'.",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required.",
+        )
+
+
+router = APIRouter(
+    prefix="/api/projects",
+    tags=["projects"],
+    dependencies=[Depends(enforce_project_isolation)],
+)
 
 
 @router.post("", response_model=Project, status_code=status.HTTP_201_CREATED)
-async def create_project(payload: ProjectCreate):
+async def create_project(
+    payload: ProjectCreate,
+    user: Optional[UserProfile] = Depends(get_optional_user),
+):
     name = payload.name.strip()
     idea = payload.idea.strip()
 
@@ -83,6 +129,7 @@ async def create_project(payload: ProjectCreate):
 
     project = Project(
         id=str(uuid.uuid4()),
+        owner_user_id=user.id if user else None,
         name=name,
         idea=idea,
         status="created"
@@ -95,8 +142,9 @@ async def create_project(payload: ProjectCreate):
 
 
 @router.get("", response_model=List[Project])
-async def list_projects():
-    return ProjectStorage.get_all()
+async def list_projects(user: Optional[UserProfile] = Depends(get_optional_user)):
+    owner_id = user.id if user else None
+    return [p for p in ProjectStorage.get_all() if p.owner_user_id == owner_id]
 
 
 @router.get("/{project_id}", response_model=Project)
@@ -255,7 +303,7 @@ async def restore_task(project_id: str, task_id: str):
     if not snapshot_id:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No snapshot ID available for restore.")
 
-    project_dir = GENERATED_BASE_DIR / slugify(project.name)
+    project_dir = resolve_project_dir(project)
     success = restore_snapshot(project_dir, snapshot_id)
     if not success:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to restore snapshot backup.")
@@ -295,7 +343,13 @@ async def download_package(project_id: str):
             detail="No delivery package exists for this project. Please generate a package first."
         )
 
-    pkg_path = Path(project.package_metadata.package_path)
+    dist_root = (Path(__file__).resolve().parent.parent.parent.parent / "dist_packages").resolve()
+    pkg_path = Path(project.package_metadata.package_path).resolve()
+    if not pkg_path.is_relative_to(dist_root):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Invalid delivery package path."
+        )
     if not pkg_path.exists() or not pkg_path.is_file():
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, 

@@ -79,6 +79,7 @@ class StageData(BaseModel):
 
 class Project(BaseModel):
     id: str = Field(..., description="Unique project identifier (UUID)")
+    owner_user_id: Optional[str] = Field(default=None, description="Internal user ID of the project owner")
     name: str = Field(..., description="Project name")
     idea: str = Field(..., description="Project idea description")
     status: str = Field(default="created", description="Project status: created, generating, waiting_approval, completed, failed")

@@ -5,7 +5,7 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import List, Dict, Optional, Tuple
 
-from backend.app.deployment.models import (
+from ..models import (
     DeploymentPlatform,
     ProjectStackDetection,
     GeneratedConfigFile,

@@ -43,7 +43,7 @@ def _safe_clean_dir(path: Path):
             func(p)
         except Exception:
             pass
-    shutil.rmtree(path, onexc=remove_readonly)
+    shutil.rmtree(path, onerror=remove_readonly)
 
 
 @pytest.fixture(autouse=True)
@@ -118,7 +118,7 @@ def test_git_cli_detected():
 
 def test_url_credential_redaction():
     """Confirms sensitive usernames and tokens are redacted from remote URLs."""
-    url1 = "https://user:ghp_secrettoken1234567890@github.com/org/repo.git"
+    url1 = "https://user:" + "ghp_" + "secrettoken1234567890" + "@github.com/org/repo.git"
     assert redact_url_credentials(url1) == "https://***@github.com/org/repo.git"
 
     url2 = "https://ghp_pat1234567890@github.com/org/repo.git"
@@ -145,7 +145,7 @@ def test_secret_scanner_blocks_env_and_private_keys(tmp_path):
 
     # Embedded RSA private key
     key_file = tmp_path / "server.key"
-    key_file.write_text("-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA0...", encoding="utf-8")
+    key_file.write_text("-----BEGIN RSA " + "PRIVATE KEY-----\nMIIEowIBAAKCAQEA0...", encoding="utf-8")
     risk, reason = scan_file_for_secret_risk(key_file, "server.key")
     assert risk is True
     assert "credential" in reason.lower() or "private" in reason.lower()

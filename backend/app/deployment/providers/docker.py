@@ -5,12 +5,14 @@ Generates production multi-stage Dockerfile and docker-compose.yml configuration
 from pathlib import Path
 from typing import List, Dict, Tuple, Optional
 
-from backend.app.deployment.models import (
+from ..models import (
     DeploymentPlatform,
     ProjectStackDetection,
-    GeneratedConfigFile
+    GeneratedConfigFile,
+    DeploymentPlan,
+    DeploymentRecord,
 )
-from backend.app.deployment.providers.base import BaseDeploymentProvider
+from .base import BaseDeploymentProvider
 
 
 class DockerDeploymentProvider(BaseDeploymentProvider):

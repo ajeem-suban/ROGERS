@@ -1,5 +1,7 @@
 import json
 import os
+import threading
+import time
 from pathlib import Path
 from typing import Dict, List, Optional
 from datetime import datetime, timezone
@@ -8,6 +10,7 @@ from .models import Project
 
 DATA_DIR = Path(__file__).resolve().parent.parent.parent / "data"
 PROJECTS_FILE = DATA_DIR / "projects.json"
+_STORAGE_LOCK = threading.RLock()
 
 
 def _ensure_data_dir() -> None:
@@ -27,11 +30,19 @@ def _load_projects_dict() -> Dict[str, dict]:
 
 
 def _save_projects_dict(data: Dict[str, dict]) -> None:
-    _ensure_data_dir()
-    temp_file = PROJECTS_FILE.with_suffix(".tmp")
-    with open(temp_file, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2, ensure_ascii=False)
-    temp_file.replace(PROJECTS_FILE)
+    with _STORAGE_LOCK:
+        _ensure_data_dir()
+        temp_file = PROJECTS_FILE.with_suffix(".tmp")
+        with open(temp_file, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+        for attempt in range(5):
+            try:
+                temp_file.replace(PROJECTS_FILE)
+                return
+            except PermissionError:
+                if attempt == 4:
+                    raise
+                time.sleep(0.05 * (attempt + 1))
 
 
 class ProjectStorage:
@@ -57,17 +68,19 @@ class ProjectStorage:
 
     @staticmethod
     def save(project: Project) -> Project:
-        project.updated_at = datetime.now(timezone.utc).isoformat()
-        raw = _load_projects_dict()
-        raw[project.id] = project.model_dump()
-        _save_projects_dict(raw)
-        return project
+        with _STORAGE_LOCK:
+            project.updated_at = datetime.now(timezone.utc).isoformat()
+            raw = _load_projects_dict()
+            raw[project.id] = project.model_dump()
+            _save_projects_dict(raw)
+            return project
 
     @staticmethod
     def delete(project_id: str) -> bool:
-        raw = _load_projects_dict()
-        if project_id in raw:
-            del raw[project_id]
-            _save_projects_dict(raw)
-            return True
-        return False
+        with _STORAGE_LOCK:
+            raw = _load_projects_dict()
+            if project_id in raw:
+                del raw[project_id]
+                _save_projects_dict(raw)
+                return True
+            return False

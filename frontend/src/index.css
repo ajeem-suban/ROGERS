@@ -2,12 +2,74 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --rogers-bg: #f1f5f9;
+  --rogers-surface: #ffffff;
+  --rogers-surface-elevated: #e2e8f0;
+  --rogers-border: #cbd5e1;
+  --rogers-text: #0f172a;
+  --rogers-text-muted: #475569;
+  --rogers-blue: #1d4ed8;
+  --rogers-red: #dc2626;
+  --rogers-grid: rgba(29, 78, 216, 0.06);
+}
+
+html.dark {
+  --rogers-bg: #050a16;
+  --rogers-surface: #0b1426;
+  --rogers-surface-elevated: #111d36;
+  --rogers-border: #1e293b;
+  --rogers-text: #f8fafc;
+  --rogers-text-muted: #94a3b8;
+  --rogers-blue: #2563eb;
+  --rogers-red: #ef4444;
+  --rogers-grid: rgba(59, 130, 246, 0.07);
+}
+
 @layer base {
   body {
+    background-color: var(--rogers-bg);
+    color: var(--rogers-text);
     font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    transition: background-color 0.2s ease, color 0.2s ease;
   }
 
   code, pre, .font-mono {
     font-family: 'JetBrains Mono', monospace;
+  }
+}
+
+.war-room-grid {
+  background-image:
+    linear-gradient(to right, var(--rogers-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--rogers-grid) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+.tactical-panel {
+  background-color: var(--rogers-surface);
+  border-color: var(--rogers-border);
+}
+
+@keyframes tactical-pulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.72;
+    transform: scale(1.03);
+  }
+}
+
+.animate-tactical-pulse {
+  animation: tactical-pulse 2.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

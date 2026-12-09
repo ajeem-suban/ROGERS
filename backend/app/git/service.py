@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple, Set
 
 from ..models import Project
-from ..scaffolder import GENERATED_BASE_DIR, slugify
+from ..scaffolder import GENERATED_BASE_DIR, resolve_project_dir, slugify
 from .models import (
     GitStatusResponse,
     GitDiffResponse,
@@ -88,7 +88,10 @@ def resolve_and_validate_project_repo(project: Project) -> Path:
     3. Blocks path traversal, non-existent directories, and symlink breakouts.
     """
     project_slug = slugify(project.name)
-    target_dir = (GENERATED_BASE_DIR / project_slug).resolve()
+    try:
+        target_dir = resolve_project_dir(project)
+    except ValueError as exc:
+        raise GitSecurityError(str(exc)) from exc
     base_resolved = GENERATED_BASE_DIR.resolve()
     rogers_resolved = ROGERS_ROOT.resolve()
 
@@ -428,6 +431,11 @@ class GitService:
         clean_name = name.strip()
         clean_url = url.strip()
 
+        if not clean_name or clean_name.startswith("-") or any(c.isspace() for c in clean_name):
+            raise GitSecurityError("Invalid remote name.")
+        if any(c.isspace() for c in clean_url) or clean_url.startswith("-"):
+            raise GitSecurityError("Invalid remote URL.")
+
         # Reject local paths or malicious protocols
         if not (clean_url.startswith("https://") or clean_url.startswith("git@") or clean_url.startswith("ssh://")):
             raise GitSecurityError("Remote URL must use HTTPS or SSH protocol.")
@@ -468,9 +476,13 @@ class GitService:
 
         # Gate 2: Branch resolution & detached HEAD check
         _, cur_br, _ = run_git_command(repo_path, ["branch", "--show-current"])
-        target_branch = branch_name or cur_br
+        target_branch = (branch_name or cur_br or "").strip()
         if not target_branch:
             raise GitSecurityError("Publishing blocked: Cannot push from detached HEAD.")
+        if target_branch.startswith("-") or any(c.isspace() for c in target_branch):
+            raise GitSecurityError("Invalid branch name.")
+        if remote_name.startswith("-") or any(c.isspace() for c in remote_name):
+            raise GitSecurityError("Invalid remote name.")
 
         # Gate 3: Check remote exists
         code_rem, remotes_out, _ = run_git_command(repo_path, ["remote"])

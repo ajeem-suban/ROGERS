@@ -20,7 +20,7 @@ from .models import (
 from ..models import Project, DevelopmentTask
 from ..providers.base import AIProvider
 from ..providers.factory import get_ai_provider
-from ..scaffolder import ProjectScaffolder, GENERATED_BASE_DIR, slugify
+from ..scaffolder import ProjectScaffolder, GENERATED_BASE_DIR, resolve_project_dir, slugify
 from ..storage import ProjectStorage
 
 MAX_REPAIR_ATTEMPTS = 3
@@ -316,8 +316,7 @@ class TaskImplementationService:
         ProjectStorage.save(project)
 
         # Ensure project directory is scaffolded
-        project_slug = slugify(project.name)
-        project_dir = GENERATED_BASE_DIR / project_slug
+        project_dir = resolve_project_dir(project)
         if not project_dir.exists():
             project_dir_str, _ = ProjectScaffolder.scaffold(project)
             project_dir = Path(project_dir_str)

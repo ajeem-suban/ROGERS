@@ -9,8 +9,8 @@ import re
 from pathlib import Path
 from typing import Optional, List, Dict, Any
 
-from backend.app.deployment.models import ProjectStackDetection
-from backend.app.models import Blueprint
+from .models import ProjectStackDetection
+from ..models import Blueprint
 
 
 class StackDetector:
