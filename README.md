@@ -14,614 +14,263 @@
 
 ---
 
-## 🚀 About ROGERS
-
-ROGERS is an AI Student Project Orchestrator designed to help college students turn a one-line project idea into a practical, working software project.
-
-It researches and refines ideas, recommends suitable AI tools, coordinates multiple AI models, generates backend and frontend code, automatically tests and debugs the project, and saves the completed result to the student's selected project folder.
-
-## ✨ Key Features
-
-- 💡 **Idea to Project** — Transform a one-line idea into a complete project.
-- 🔎 **AI Research** — Research, analyze, and refine project concepts.
-- 🤖 **Smart AI Recommendations** — Compare suitable free and paid AI tools.
-- 🧠 **Multi-Model Collaboration** — Coordinate multiple AI models when suitable.
-- 🔐 **Human Approval** — Keep students in control of model selection, permissions, and important actions.
-- ⚙️ **Complete Project Generation** — Build backend, frontend, APIs, and supporting files.
-- 🧪 **Automatic Testing** — Verify that the generated project works.
-- 🛠️ **Debugging and Repair** — Detect errors and attempt fixes.
-- 📁 **Project File Management** — Organize and save completed project files.
-- 🌐 **Hybrid AI Architecture** — Support local/offline and online AI providers.
-- 💻 **CLI and Web Interface** — Offer flexible development workflows.
-
-## 🔄 Project Workflow
-
-```text
-IDEA → RESEARCH → PLAN → SELECT MODELS
-     → BUILD → TEST → DEBUG → SAVE
-     → PROJECT READY
-```
-
-## 🎯 Mission
-
-Help students move beyond a simple idea and develop real, usable software through AI-powered research, engineering, testing, and automation.
-
-<p align="center">
-  <strong>“I Can Do This All Day”</strong>
-</p>
-
 # 🛡️ ROGERS
-
-### AI Project Orchestration Engine for Students
-
-> **Give ROGERS one project idea. Build it step by step.**
-
-ROGERS is an open-source AI project orchestration engine designed for college students and developers.
-
-The goal is simple:
-
-**Turn a project idea into a structured, technically sound, runnable project — with AI assistance and human control at every important stage.**
-
-ROGERS is inspired by the mission-briefing experience of **Captain America / Steve Rogers**: focused, persistent, team-oriented, and built to keep moving forward.
-
----
-
-## 🎯 Vision
-
-A student should not need to know everything before starting a project.
-
-They should be able to describe an idea and let ROGERS help them move through:
-
-```text
-Project Idea
-     ↓
-Research & Analysis
-     ↓
-Requirements
-     ↓
-Architecture
-     ↓
-Technology Stack
-     ↓
-Development Roadmap
-     ↓
-Human Approval
-     ↓
-Runnable Project Scaffold
-     ↓
-Feature Implementation
-     ↓
-Testing
+ 
+**IDEA → PLAN → BUILD → TEST → DEPLOY**
+A local-first AI project orchestration platform for turning a software idea into a structured, tested project.
+ 
+[![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)](#)
+[![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)](#)
+[![React](https://img.shields.io/badge/React-61DAFB?style=for-the-badge&logo=react&logoColor=black)](#)
+[![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](#)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](#)
+ 
+> **ROGERS** is a local-first AI project orchestration platform.
+>
+> It takes a one-line project idea through research, requirements, architecture, technology selection, and a development roadmap, then continues into scaffolding, implementation, testing, repair, Git operations, delivery packaging, and deployment planning — with human approval at the blueprint stage.
+ 
+The name and interface are inspired by Captain America (Steve Rogers). The UI follows a strategic command-center theme with balanced blue, red, and white colors.
+ 
+## 🌟 Vision
+ 
+Software development is split across many tools: research, planning, coding, testing, version control, and deployment. ROGERS brings these steps into one workspace so a developer can describe an idea and move through the full lifecycle while staying in control of the important decisions.
+ 
+## 🎯 Purpose
+ 
+- Turn a one-line idea into a reviewed, structured project blueprint
+- Keep the developer in control through review, modify, regenerate, and approve steps
+- Generate and verify a runnable project with bounded automated repair
+- Package, version, and plan deployment of the finished project
+- Run locally by default, with the AI provider chosen by the user
+ 
+## 🏗 Architecture
+ 
+> The diagram groups modules by the backend folder layout. Check the connections against the code before treating it as exact call flow.
+ 
+```mermaid
+graph TD
+    UI["Frontend: React + TypeScript + Vite"] --> API["frontend/src/api client"]
+    API --> MAIN["FastAPI app (backend/app/main.py)"]
+    MAIN --> ROUTES["routes/"]
+    MAIN --> SEC["security/ (Google auth, session, credential vault)"]
+    ROUTES --> ORCH["orchestrator.py (blueprint stages)"]
+    ROUTES --> SCAF["scaffolder.py"]
+    ROUTES --> IMPL["implementation/"]
+    ROUTES --> MISSION["mission/"]
+    ROUTES --> AGENTS["agents/ (multi-agent execution)"]
+    ROUTES --> GIT["git/"]
+    ROUTES --> DELIV["delivery/"]
+    ROUTES --> DEPLOY["deployment/"]
+    ORCH --> PROV["providers/ (Builtin Expert, Groq, OpenAI, Ollama)"]
+    IMPL --> PROV
+    AGENTS --> PROV
+    ORCH --> STORE["storage.py (JSON files in data/)"]
+    SCAF --> OUT["generated_projects/"]
+    DELIV --> PKG["dist_packages/"]
 ```
-
-The long-term goal is to make ROGERS capable of orchestrating the entire software-development lifecycle while keeping the developer in control.
-
----
-
-# 🛡️ Current Status
-
-ROGERS is actively under development.
-
-### Completed
-
-- [x] Project creation from an idea
-- [x] Structured project blueprint generation
-- [x] Research & analysis stage
-- [x] Requirements engineering stage
-- [x] System architecture stage
-- [x] Technology stack stage
-- [x] Development roadmap stage
-- [x] Human approval workflow
-- [x] Modify stage decisions
-- [x] Regenerate stages with guidance
-- [x] Downstream context propagation
-- [x] Persistent project storage
-- [x] Multi-project management
-- [x] Project scaffolding
-- [x] JSON and Markdown blueprint export
-- [x] Provider abstraction
-- [x] Automated test suite
-- [x] FastAPI backend
-- [x] React + TypeScript frontend
-- [x] Blueprint → real feature implementation (Slice 3)
-- [x] Sandboxed path security & pre-modification snapshot backups
-- [x] Automated bytecode/syntax compilation validation
-- [x] Visual before/after diff viewer & one-click rollback
-- [x] Implementation → Test → Debug → Verify pipeline (Slice 4)
-- [x] Sandboxed test execution runner (`pytest`)
-- [x] AI failure analysis & root-cause diagnosis
-- [x] Bounded self-healing repair loop (`MAX_REPAIR_ATTEMPTS = 3`)
-- [x] Captain America Mission Control UI/UX with concentric shield progress indicator
-- [x] Verifiable defense architecture checks & chronological mission telemetry log
-
-### 🚧 In Development
-
-- [ ] GitHub integration & Git commits (Slice 5)
-- [ ] Plugin system
-- [ ] Intelligent model/provider routing
-- [ ] Multi-agent execution
-- [ ] Deployment automation
-
----
-
-# 🤖 AI Orchestration
-
-ROGERS is designed around specialized AI roles rather than forcing one model to perform every task.
-
-The long-term mission structure is:
-
-| Mission     | Role                    | Example Providers        |
-| ----------- | ----------------------- | ------------------------ |
-| 🕵️ Recon    | Research & intelligence | Perplexity, Groq, Ollama |
-| 🔥 Backend  | Backend engineering     | Claude, OpenAI, Ollama   |
-| ⚡ Frontend | Frontend engineering    | OpenAI, Ollama           |
-| 🛡️ Testing  | Testing & verification  | DeepSeek, Ollama         |
-
-The provider layer is intentionally flexible.
-
-Users should be able to choose the models they want instead of being locked into a single AI provider.
-
----
-
-# 🧠 Human-in-the-Loop
-
-ROGERS does not blindly execute every AI decision.
-
-Important stages can be reviewed and modified by the developer.
-
-For example:
-
-```text
-AI recommends PostgreSQL
-        ↓
-Developer reviews
-        ↓
-Developer changes it to SQLite
-        ↓
-ROGERS updates downstream decisions
-        ↓
-Architecture and roadmap adapt
+ 
+**Design principle:** AI access sits behind a provider abstraction, so the platform does not depend on one fixed model. The built-in provider is the default and needs no external model download.
+ 
+## 🔄 Workflow
+ 
+```mermaid
+flowchart TD
+    A["One-line project idea"] --> B["Research and domain analysis"]
+    B --> C["Requirements engineering"]
+    C --> D["System architecture"]
+    D --> E["Technology stack selection"]
+    E --> F["Development roadmap"]
+    F --> G["Human review and approval"]
+    G --> H["Project scaffolding"]
+    H --> I["Task planning and execution"]
+    I --> J["Code generation"]
+    J --> K["Testing and debugging"]
+    K --> L{"Tests passed?"}
+    L -- "No" --> M["Bounded repair attempts"]
+    M --> K
+    L -- "Yes" --> N["Git and delivery packaging"]
+    N --> O["Deployment planning"]
+    O --> P["Finished project"]
 ```
-
-This keeps the developer in control of the project.
-
----
-
-# 🏗️ Architecture
-
-Current technology stack:
-
-### Backend
-
-- Python 3.10+
-- FastAPI
-- Pydantic
-- Uvicorn
-- JSON-based persistent project storage
-
-### Frontend
-
-- React
-- TypeScript
-- Vite
-- Tailwind CSS
-- Lucide Icons
-
-### AI Providers
-
-- Built-in offline provider
-- Groq
-- OpenAI
-- Ollama
-- OpenAI-compatible endpoints
-
-### Testing
-
-- Pytest
-
----
-
-# 📁 Project Structure
-
-```text
+ 
+At the blueprint stages (research through roadmap), the user can review, modify, regenerate with guidance, and approve each stage before ROGERS proceeds.
+ 
+## 📁 Current Repository
+ 
+```
 ROGERS/
-│
 ├── backend/
 │   ├── app/
-│   │   ├── models.py
-│   │   ├── storage.py
-│   │   ├── orchestrator.py
-│   │   ├── scaffolder.py
-│   │   ├── implementation/
-│   │   │   ├── models.py
-│   │   │   └── service.py
+│   │   ├── routes/            # API routers
+│   │   ├── providers/         # AI provider abstraction
+│   │   ├── security/          # auth, session, credential vault
+│   │   ├── implementation/    # task-based implementation
+│   │   ├── mission/
+│   │   ├── agents/            # multi-agent execution
+│   │   ├── git/               # status, diff, commit, push
+│   │   ├── delivery/          # packaging, verification reports
+│   │   ├── deployment/        # detection, planning, execution, rollback
 │   │   ├── main.py
-│   │   ├── providers/
-│   │   └── routes/
-│   │
+│   │   ├── models.py          # Pydantic models
+│   │   ├── storage.py         # JSON-based persistence
+│   │   ├── orchestrator.py
+│   │   └── scaffolder.py
 │   └── requirements.txt
-│
 ├── frontend/
 │   ├── src/
 │   │   ├── api/
 │   │   ├── components/
-│   │   │   ├── TaskImplementationModal.tsx
-│   │   │   ├── BlueprintView.tsx
-│   │   │   └── ...
 │   │   ├── App.tsx
 │   │   └── types.ts
-│   └── dist/
-│
-├── generated_projects/
-│
+│   └── package.json
+├── src/                       # banner image
 ├── tests/
-│   ├── test_backend.py
-│   ├── test_multi_stage.py
-│   ├── test_implementation.py
-│   ├── test_slice4.py
-│   ├── test_slice5.py
-│   └── test_frontend_serving.py
-│
-├── verify_slice1.py
-├── verify_slice2.py
-├── verify_slice3.py
-├── verify_slice4.py
-├── verify_slice5.py
-├── run.py
-├── README.md
-├── LICENSE
-└── .gitignore
+├── data/                      # stored project data
+├── generated_projects/        # generated project output
+├── dist_packages/             # delivery packages
+├── .env.example
+├── .gitignore
+└── README.md
 ```
-
----
-
-# 🚀 Running ROGERS Locally
-
-## 1. Clone the repository
-
+ 
+*Storage is JSON-based. ROGERS does not use a SQL database.*
+ 
+## ✅ Current Features
+ 
+- Project research and planning with AI assistance
+- Five-stage blueprint: research, requirements, architecture, technology stack, development roadmap
+- Human approval workflow: review, modify, regenerate with guidance, approve
+- Project scaffolding
+- Task-based implementation orchestration
+- Multi-agent parallel execution
+- Code validation and automated testing
+- Bounded error-repair workflow
+- Project snapshots and rollback protections
+- Git status, diff, commit, and push operations
+- Delivery packaging and verification reports
+- Deployment detection and planning
+- Deployment execution and rollback workflows
+- Google authentication (OpenID Connect)
+- Encrypted per-user API-key vault
+- Privacy controls, data export, and account management
+- Strategic command-center interface
+ 
+## 🤖 AI Providers
+ 
+| Provider | Type | Notes |
+| -------- | ---- | ----- |
+| Builtin Expert | Built in | Default. No external model download or API key needed |
+| Ollama | Local | Runs local models. Hardware needs depend on the model you pick |
+| Groq | External | Requires `GROQ_API_KEY` |
+| OpenAI | External | Requires `OPENAI_API_KEY` |
+ 
+The backend provider is selected with `ROGERS_AI_PROVIDER`.
+ 
+## 🔐 Security and Privacy
+ 
+- Sign-in uses Google OpenID Connect. Set `ROGERS_GOOGLE_CLIENT_ID` (backend) and `VITE_GOOGLE_CLIENT_ID` (frontend).
+- Authentication for project routes is controlled by `ROGERS_REQUIRE_AUTH`. Session lifetime is set by `ROGERS_SESSION_TTL_HOURS`.
+- Each user has an encrypted API-key vault, using AES-256-GCM. Windows DPAPI is also part of the encryption design. `ROGERS_MASTER_KEY` is an optional master encryption key.
+- Privacy controls include data export and account management.
+- Never commit `.env` files, API keys, or encryption secrets.
+ 
+**Important caveats**
+ 
+- Keys saved in the vault do not yet automatically drive AI generation. Live provider selection through saved credentials is still planned.
+- A credential format check is not a live provider connectivity test. A key that passes format validation can still fail against the real provider.
+ 
+## 🧪 Testing
+ 
+Run the backend tests from the repository root:
+ 
 ```bash
-git clone https://github.com/YOUR_USERNAME/ROGERS.git
-cd ROGERS
-```
-
-## 2. Create the Python environment
-
-### Windows
-
-```powershell
-python -m venv .venv
-```
-
-Activate it:
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-```
-
-## 3. Install backend dependencies
-
-```powershell
-pip install -r backend\requirements.txt
-```
-
-## 4. Configure environment variables
-
-Create a local `.env` file:
-
-```env
-GROQ_API_KEY=
-OPENAI_API_KEY=
-ANTHROPIC_API_KEY=
-PERPLEXITY_API_KEY=
-```
-
-API keys are optional depending on the provider being used.
-
-**Never commit your `.env` file to GitHub.**
-
-## 5. Start ROGERS
-
-```powershell
-python run.py
-```
-
-Then open:
-
-```text
-http://127.0.0.1:8000
-```
-
----
-
-# 🔐 Security
-
-ROGERS follows a **Bring Your Own Key (BYOK)** approach.
-
-API keys should:
-
-- Stay on the user's machine
-- Be stored locally in `.env`
-- Never be committed to Git
-- Never be displayed in logs
-- Never be stored by a ROGERS server
-
-Example:
-
-```text
-.env
-```
-
-is private.
-
-```text
-.env.example
-```
-
-can safely be committed.
-
----
-
-# 🧪 Testing
-
-Run the test suite:
-
-```powershell
 pytest tests/ -v
 ```
-
-The current test suite covers:
-
-- Health checks
-- Provider detection
-- Input validation
-- Complete blueprint generation
-- Domain adaptation
-- SPA serving
-- Multi-stage orchestration
-- Human modification
-- Downstream context propagation
-- Project scaffolding
-- Path security & sandbox traversal prevention
-- Pre-modification snapshots and restoration
-- Allowlisted compilation validation runner
-- End-to-end task implementation pipeline
-- Sandboxed test execution runner (`pytest`)
-- Structured failure analysis & root-cause diagnosis
-- Bounded self-healing repair loop (max 3 attempts)
-- Verified vs completed status distinction
-- Secure packaging verification gates & secret sanitization
-- Cryptographic SHA-256 artifact integrity hashing
-- Package streaming download & embedded verification reporting
-- Comprehensive Final Mission Report dossier generation
-
-Run the slice verification scripts:
-
-```powershell
-python verify_slice1.py
-python verify_slice2.py
-python verify_slice3.py
-python verify_slice4.py
-python verify_slice5.py
+ 
+Build the frontend:
+ 
+```bash
+cd frontend
+npm run build
 ```
-
----
-
-# 🛡️ ROGERS Design Philosophy
-
-ROGERS should feel less like a generic enterprise dashboard and more like a **mission-control system**.
-
-The interface direction is inspired by:
-
-- 🛡️ Shield geometry
-- ⭐ Star motifs
-- 🔵 Deep blue command-center surfaces
-- 🔴 Red mission indicators
-- ⚪ White/silver information elements
-- 🎬 Cinematic orchestration
-- 🤖 AI agents working as a team
-
-The mission execution interface features a **Captain America-inspired concentric shield circular progress indicator**, tactical stepper, and unified mission delivery dashboard.
-
-The goal is:
-
-> **A Captain America mission briefing × futuristic AI command center × developer workstation.**
-
----
-
-# 🗺️ Roadmap
-
-## Phase 1 — Foundation (Slice 1 & 2)
-
-- [x] Project creation
-- [x] Blueprint generation
-- [x] Multi-stage orchestration
-- [x] Human review
-- [x] Persistent project memory
-- [x] Project scaffolding
-
-## Phase 2 — Implementation (Slice 3)
-
-- [x] Select development task
-- [x] Generate implementation
-- [x] Modify project files safely (sandboxed path validation)
-- [x] Pre-modification snapshots & one-click rollback
-- [x] Validate generated code (allowlisted compilation check)
-- [x] Display implementation results with visual diff viewer
-
-## Phase 3 — Verification (Slice 4)
-
-- [x] Automated test runner (`pytest`) with project-root containment
-- [x] Failure detection & structured diagnosis
-- [x] Bounded self-healing repair loop (`MAX_REPAIR_ATTEMPTS = 3`)
-- [x] Truthful verification status (`verified` only with test evidence)
-- [x] Captain America Mission Control UI/UX & shield progress indicator
-
-## Phase 4 — Mission Control & End-to-End Delivery (Slice 5)
-
-- [x] Unified End-to-End Pipeline (Blueprint → Scaffold → Verify → Package → Report)
-- [x] Packaging verification gate (blocks unverified or broken projects)
-- [x] Secret & artifact sanitization (excludes `.env`, `.git`, `.venv`, `__pycache__`)
-- [x] Embedded verification report (`VERIFICATION_REPORT.md` inside archive)
-- [x] Cryptographic SHA-256 artifact integrity validation
-- [x] Package streaming download endpoint
-- [x] Final Mission Report strategic dossier
-- [x] Captain America Mission Delivery control panel
-
-## Phase 5 — Developer Integrations & Advanced Orchestration
-
-- [ ] GitHub integration & Git commits
-- [ ] Pull requests & code reviews
-- [ ] Plugin system & external tools
-
-## Phase 5 — Advanced Orchestration
-
-- [ ] Intelligent model routing
-- [ ] Parallel agents
-- [ ] Advanced project memory
-- [ ] Deployment automation
-- [ ] Full project lifecycle orchestration
-
----
-
-# 💡 Why ROGERS?
-
-College students often have project ideas but struggle with:
-
-- Where to start
-- Choosing the right technology
-- Designing the architecture
-- Building the backend
-- Connecting the frontend
-- Writing tests
-- Organizing the project
-
-ROGERS aims to turn that uncertainty into a structured mission.
-
-```text
-IDEA
- ↓
-PLAN
- ↓
-BUILD
- ↓
-TEST
- ↓
-SHIP
+ 
+Last recorded results (development session of December 9, 2026, commit `b5551f9`): 72 backend tests passed and the frontend production build succeeded. These are recorded results, not a fresh run. Re-run both commands to confirm on your machine.
+ 
+## 🚧 In Progress / Planned
+ 
+- Fully integrated live AI-provider selection through saved API credentials
+- End-to-end validation of external providers with real personal API keys (pending)
+- Real-world deployment verification. Docker, Render, Vercel, Netlify, and Railway are supported targets, but not every platform has been tested
+- Further improvement of autonomous engineering and multi-agent coordination
+ 
+**Known gaps**
+ 
+- No GitHub Release has been published
+- ROGERS is under active development and has no evidence of production readiness
+- Screenshots and a demo are not yet included
+ 
+## ▶ Run
+ 
+### Requirements
+ 
+- Windows 10/11 or another supported Python environment
+- Python compatible with `backend/requirements.txt`
+- Node.js and npm
+- Git
+- A Google OAuth client ID, for Google sign-in
+- Optional: external AI API keys, or a running Ollama instance
+ 
+### Backend
+ 
+```bash
+git clone https://github.com/ajeem-suban/ROGERS.git
+cd ROGERS
+python -m venv backend\.venv
+backend\.venv\Scripts\activate
+pip install -r backend\requirements.txt
+python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
-
-One project.
-
-One mission.
-
-One orchestrated team.
-
----
-
-## 🛡️ Slice 6: Safe Git & GitHub Integration
-
-ROGERS includes a built-in Version Control & Autonomous Publishing suite:
-- **Repository Isolation**: Safely initializes Git in `generated_projects/<slug>/` while strictly isolating and defending the ROGERS core source code.
-- **Secret & Sensitive Data Guard**: Automated scanner immediately intercepts and blocks staging of `.env`, private keys (`.pem`, `.key`), cloud tokens, and credentials.
-- **Selective & Approved Staging**: Transparent diff inspection allows engineers to review changes and stage only verified, approved files.
-- **Verification Gates Prior to Remote Push**: Unverified or failing projects are strictly blocked from publishing to remote Git repositories until all test gates pass.
-- **Credential Redaction & Audit History**: Automatic token redaction in telemetry logs and full immutable publishing audit trails in Mission Control.
-
----
-
-## 🛡️ Slice 7: Autonomous Multi-Task Mission Execution
-
-ROGERS features an autonomous, multi-task mission execution engine:
-- **Dependency Graph Engine (DAG)**: Validates task prerequisite relations, prevents self-dependencies, detects cycles via Kahn's algorithm, and generates a deterministic topological execution sequence.
-- **Sequential Multi-Task Execution**: Executes tasks sequentially in strict dependency order. Dependent tasks remain blocked until all prerequisites pass verification.
-- **Bounded Automated Repair**: Reuses the Slice 4 testing and repair loop with a maximum of 3 repair attempts per task, halting safely if repairs are exhausted.
-- **Controlled Lifecycle & Recovery**: Full state machine (`ready`, `running`, `paused`, `blocked`, `failed`, `cancelled`, `completed`) with concurrency locking, safe pause boundaries, checkpoint reconciliation upon restart, and abort capabilities.
-- **Captain America Mission Control UI**: Interactive Mission Execution dashboard featuring real-time task progress, prerequisite chips, verification badges, animated shield telemetry, and exportable Mission Reports.
-
----
-
-## 🛡️ Slice 8: Multi-Agent Parallel Execution
-
-ROGERS features an autonomous multi-agent parallel execution engine:
-- **Specialized Agent Roster**: Dedicated agents for distinct software engineering roles:
-  - *Falcon Recon (Researcher)*: Gathers project context, file layout, and domain parameters.
-  - *Vision Architect (Architect)*: Analyzes component boundaries and predicts file write paths.
-  - *War Machine / Iron Patriot / Hulkbuster (Developers)*: Implements code changes in parallel worker streams.
-  - *Hawkeye QA (Tester)*: Executes automated validation, test discovery, and diagnostic checks.
-  - *Captain America Security Shield (Reviewer)*: Audits file diffs, detects secrets, and enforces verification gates.
-- **Dependency-Aware Parallel Batches**: Structures independent roadmap tasks into concurrent execution layers (DAG stages).
-- **Active File-Conflict Guard**: Dynamic file lock table prevents concurrent agents from mutating identical target files simultaneously.
-- **Configurable Concurrency Caps**: Concurrency limit (`max_concurrent_agents`) defaults to 3 and is configurable from 1 to 5 agents.
-- **Mission Control Squadron Dashboard**: Real-time multi-agent roster status, live active file locks, DAG stage visualization, and debriefing reports.
-
----
-
-# 📜 License
-
-ROGERS is open source software released under the **MIT License**.
-
----
-
-## ⭐ The Mission
-
-> **"I can do this all day."**
-
-ROGERS is being built to help students go from:
-
-**"I have an idea."**
-
-to:
-
-**"I built it."**
-
-# 🛡️ **ROGERS — Assemble.**
-
-# ROGERS
-
----
-
-## 🛠️ Verified Local Setup, Testing & Security Reference
-
-### Prerequisites
-- **Python:** 3.11+ (`backend\.venv` or root `.venv`)
-- **Node.js & npm:** Node 18+ / npm (for frontend build and Vite dev server)
-- **Git:** Required for Slice 6 repository publishing features
-
-### Environment Variables
-- `ROGERS_CORS_ORIGINS` (optional): Comma-separated extra allowed CORS origins (defaults to local Vite/Uvicorn origins on `localhost` / `127.0.0.1`).
-- `VITE_GOOGLE_CLIENT_ID`: Google OAuth 2.0 Client ID used by the frontend Google Sign-In flow.
-- `PORT` / `HOST` (optional for `run.py`): Defaults to `127.0.0.1:8000`.
-
-### Backend Startup
-```powershell
-cd D:\ROGERS\backend
-.\.venv\Scripts\uvicorn app.main:app --reload --port 8000
-```
-- Liveness probe: `GET http://127.0.0.1:8000/health` -> `{"status":"OK"}`
-- Detailed health: `GET http://127.0.0.1:8000/api/health`
-- API docs: `http://127.0.0.1:8000/docs`
-
-### Frontend Build & Dev Server
-```powershell
-cd D:\ROGERS\frontend
+ 
+The activation path above is for Windows. On Linux or macOS, use `source backend/.venv/bin/activate`.
+ 
+### Frontend (development mode)
+ 
+In a second terminal:
+ 
+```bash
+cd frontend
 npm install
-npm run build      # Runs tsc && vite build -> outputs to frontend/dist
-npm run dev        # Starts Vite dev server (default port 5173, proxies /api -> 127.0.0.1:8000)
+npm run dev
 ```
-When `frontend/dist` is built, the FastAPI backend also serves the full UI directly at `http://127.0.0.1:8000/`.
-
-### Running Tests
-```powershell
-cd D:\ROGERS
-.\.venv\Scripts\pytest.exe -q
-```
-
-### Security & Documentation Reports
-- [SECURITY_AUDIT.md](SECURITY_AUDIT.md) — OWASP Top 10 review, scanner status, and remediations
-- [TEST_REPORT.md](TEST_REPORT.md) — Automated, live HTTP, and browser QA results
-- [PROJECT_STATUS.md](PROJECT_STATUS.md) — Current readiness status and demonstration checklist
-- `security-reports/` — Machine-readable scan outputs (`ruff-security.json`, `ruff-security-retest.json`, `consolidated-findings.json`)
-
-### Known Limitations
-- Google Sign-In is an intentional placeholder modal until Google OAuth credentials are supplied.
-- Default AI provider runs in `builtin-expert` offline mode unless external provider keys are configured.
-- Local single-user tool: `/api/projects` endpoints do not yet enforce multi-user authentication.
+ 
+Open `http://localhost:5173`. The production-served app is available at `http://127.0.0.1:8000`.
+ 
+### Environment variables
+ 
+Copy `.env.example` to `.env` and fill in what you need.
+ 
+| Variable | Purpose |
+| -------- | ------- |
+| `HOST` | Backend host |
+| `PORT` | Backend port |
+| `RELOAD` | Development reload option |
+| `ROGERS_COOKIE_SECURE` | Secure cookie setting for HTTPS |
+| `ROGERS_SESSION_TTL_HOURS` | Session lifetime |
+| `ROGERS_REQUIRE_AUTH` | Require authentication for project routes |
+| `ROGERS_MASTER_KEY` | Optional master encryption key |
+| `ROGERS_GOOGLE_CLIENT_ID` | Google OAuth client ID (backend) |
+| `VITE_GOOGLE_CLIENT_ID` | Google OAuth client ID (frontend) |
+| `ROGERS_AI_PROVIDER` | Backend AI provider selection |
+| `OPENAI_API_KEY` | Optional OpenAI API key |
+| `GROQ_API_KEY` | Optional Groq API key |
+ 
+## 🤝 Contributing
+ 
+Fork → Branch → Commit → Pull Request
+ 
+## 📜 License
+ 
+No license file has been verified in this repository yet. Add a `LICENSE` file before declaring a license.
+ 
+*ROGERS is being built to take a developer from a first idea to a delivered project, with the developer in command at every important decision.*
+ 
