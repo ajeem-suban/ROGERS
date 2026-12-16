@@ -16,6 +16,7 @@ from __future__ import annotations
 import base64
 import ctypes
 import ctypes.wintypes
+import json
 import os
 import re
 import sys
@@ -36,20 +37,14 @@ from .json_store import (
     set_restrictive_permissions,
     write_json_dict,
 )
-from .models import CredentialMetadata, CredentialTestResponse, SupportedProvider
+from .models import CredentialMetadata, SupportedProvider
+from .provider_registry import get_provider_capability
 
 VAULTS_DIR = SECURITY_DATA_DIR / "vaults"
 DPAPI_MASTER_KEY_FILE = SECURITY_DATA_DIR / ".master_key.dpapi"
 FALLBACK_MASTER_KEY_FILE = SECURITY_DATA_DIR / ".master_key.bin"
 
-_PROVIDER_PATTERNS: Dict[str, re.Pattern[str]] = {
-    "openai": re.compile(r"^sk-[A-Za-z0-9_\-]{16,}$"),
-    "gemini": re.compile(r"^AIza[0-9A-Za-z_\-]{20,}$"),
-    "anthropic": re.compile(r"^sk-ant-[A-Za-z0-9_\-]{16,}$"),
-    "huggingface": re.compile(r"^hf_[A-Za-z0-9]{16,}$"),
-    "groq": re.compile(r"^gsk_[A-Za-z0-9]{16,}$"),
-    "other": re.compile(r"^\S{8,512}$"),
-}
+_ACCOUNT_ID_RE = re.compile(r"^[A-Za-z0-9_\-]{8,128}$")
 
 
 class VaultError(Exception):
@@ -212,14 +207,61 @@ def mask_api_key(raw_key: str) -> str:
 
 def validate_api_key_format(provider: SupportedProvider, raw_key: str) -> Tuple[bool, str]:
     cleaned = raw_key.strip()
+
     if not cleaned:
         return False, "API key cannot be empty."
+
+    if len(cleaned) < 8:
+        return False, "API key is too short."
+
+    if len(cleaned) > 512:
+        return False, "API key exceeds the maximum length."
+
     if any(ch.isspace() for ch in cleaned):
         return False, "API key must not contain whitespace."
-    pattern = _PROVIDER_PATTERNS.get(provider, _PROVIDER_PATTERNS["other"])
-    if not pattern.match(cleaned):
-        return False, f"Credential format does not match expected pattern for '{provider}'."
-    return True, "Credential format is valid."
+
+    return True, "Credential format is acceptable for storage."
+
+
+def validate_account_id(account_id: str) -> str:
+    cleaned = account_id.strip()
+    if not cleaned:
+        raise VaultValidationError("Account ID cannot be empty.")
+    if not _ACCOUNT_ID_RE.match(cleaned):
+        raise VaultValidationError("Account ID format is invalid (expected 8-128 alphanumeric, '_' or '-' characters).")
+    return cleaned
+
+
+def _encode_secret_payload(
+    provider: SupportedProvider,
+    clean_key: str,
+    account_id: Optional[str],
+) -> bytes:
+    if provider == "cloudflare":
+        if not account_id:
+            raise VaultValidationError("Cloudflare Workers AI requires an Account ID.")
+        payload = {
+            "v": 1,
+            "type": "cloudflare_workers_ai",
+            "api_key": clean_key,
+            "account_id": account_id,
+        }
+        return json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    return clean_key.encode("utf-8")
+
+
+def _decode_secret_payload(
+    provider: str,
+    plaintext: str,
+) -> Tuple[str, Optional[str]]:
+    if provider == "cloudflare" and plaintext.startswith("{"):
+        try:
+            obj = json.loads(plaintext)
+            if isinstance(obj, dict) and obj.get("type") == "cloudflare_workers_ai":
+                return str(obj["api_key"]), str(obj["account_id"])
+        except (json.JSONDecodeError, KeyError, TypeError) as exc:
+            raise VaultCryptoError("Corrupted structured Cloudflare credential payload.") from exc
+    return plaintext, None
 
 
 def _vault_path_for_user(user_id: str) -> Path:
@@ -288,8 +330,13 @@ class VaultService:
         label: str,
         raw_api_key: str,
         *,
+        account_id: Optional[str] = None,
         master_key: Optional[bytes] = None,
     ) -> CredentialMetadata:
+        cap = get_provider_capability(provider)
+        if not cap:
+            raise VaultValidationError(f"Unsupported provider '{provider}'.")
+
         clean_label = label.strip()
         clean_key = raw_api_key.strip()
         if not clean_label:
@@ -297,6 +344,16 @@ class VaultService:
         valid, msg = validate_api_key_format(provider, clean_key)
         if not valid:
             raise VaultValidationError(msg)
+
+        clean_aid: Optional[str] = None
+        if cap.requires_account_id:
+            if account_id is None:
+                raise VaultValidationError(f"{cap.display_name} requires an Account ID.")
+            clean_aid = validate_account_id(account_id)
+        elif account_id is not None and account_id.strip():
+            raise VaultValidationError(f"Account ID is only supported for Cloudflare, not '{provider}'.")
+
+        secret_bytes = _encode_secret_payload(provider, clean_key, clean_aid)
 
         mk = master_key or get_master_key()
         vpath = _vault_path_for_user(user_id)
@@ -309,7 +366,7 @@ class VaultService:
             aes = AESGCM(dek)
             ct = aes.encrypt(
                 nonce,
-                clean_key.encode("utf-8"),
+                secret_bytes,
                 _cred_aad(user_id, cred_id, provider, key_version),
             )
             masked = mask_api_key(clean_key)
@@ -319,6 +376,7 @@ class VaultService:
                 "provider": provider,
                 "label": clean_label,
                 "masked_key": masked,
+                "has_account_id": bool(clean_aid),
                 "key_version": key_version,
                 "nonce": _b64e(nonce),
                 "ciphertext": _b64e(ct),
@@ -343,6 +401,7 @@ class VaultService:
             provider=provider,
             label=clean_label,
             masked_key=masked,
+            has_account_id=bool(clean_aid),
             key_version=key_version,
             created_at=now,
             updated_at=now,
@@ -367,6 +426,7 @@ class VaultService:
                     provider=cred["provider"],
                     label=cred["label"],
                     masked_key=cred["masked_key"],
+                    has_account_id=bool(cred.get("has_account_id", False)),
                     key_version=int(cred.get("key_version", 1)),
                     created_at=cred["created_at"],
                     updated_at=cred["updated_at"],
@@ -376,13 +436,13 @@ class VaultService:
         return sorted(items, key=lambda c: c.created_at, reverse=True)
 
     @staticmethod
-    def decrypt_credential(
+    def decrypt_credential_details(
         user_id: str,
         credential_id: str,
         *,
         master_key: Optional[bytes] = None,
-    ) -> Tuple[SupportedProvider, str]:
-        """Decrypts a credential ONLY for the owning user_id. Never expose directly in GET endpoints."""
+    ) -> Tuple[SupportedProvider, str, Optional[str]]:
+        """Decrypts a credential and optional structured Account ID ONLY for the owning user_id."""
         vpath = _vault_path_for_user(user_id)
         if not vpath.exists():
             raise VaultNotFoundError("Credential not found.")
@@ -405,48 +465,37 @@ class VaultService:
                 ct,
                 _cred_aad(user_id, credential_id, provider, key_version),
             )
-            return provider, plaintext_bytes.decode("utf-8")
+            api_key, account_id = _decode_secret_payload(
+                provider, plaintext_bytes.decode("utf-8")
+            )
+            return provider, api_key, account_id
         except (KeyError, ValueError, InvalidTag) as exc:
             raise VaultCryptoError("Credential decryption failed (authentication tag mismatch).") from exc
 
     @staticmethod
-    def test_credential(
+    def decrypt_credential(
         user_id: str,
         credential_id: str,
         *,
         master_key: Optional[bytes] = None,
-    ) -> CredentialTestResponse:
-        provider, raw_key = VaultService.decrypt_credential(
+    ) -> Tuple[SupportedProvider, str]:
+        """Decrypts a credential ONLY for the owning user_id. Never expose directly in GET endpoints."""
+        provider, api_key, _ = VaultService.decrypt_credential_details(
             user_id, credential_id, master_key=master_key
         )
-        try:
-            valid, msg = validate_api_key_format(provider, raw_key)
-        finally:
-            raw_key = ""
+        return provider, api_key
 
-        now = datetime.now(timezone.utc).isoformat()
+    @staticmethod
+    def record_test_timestamp(user_id: str, credential_id: str, tested_at: str) -> None:
         vpath = _vault_path_for_user(user_id)
         with get_file_lock(vpath):
+            if not vpath.exists():
+                return
             vault_data = read_json_dict(vpath, allow_missing=False)
             if credential_id in (vault_data.get("credentials") or {}):
-                vault_data["credentials"][credential_id]["last_tested_at"] = now
-                vault_data["updated_at"] = now
+                vault_data["credentials"][credential_id]["last_tested_at"] = tested_at
+                vault_data["updated_at"] = tested_at
                 write_json_dict(vpath, vault_data)
-
-        log_security_event(
-            "credential_tested",
-            user_id=user_id,
-            outcome="success" if valid else "failed",
-            detail=f"Tested credential '{credential_id}' for '{provider}'.",
-            metadata={"credential_id": credential_id, "provider": provider},
-        )
-        return CredentialTestResponse(
-            credential_id=credential_id,
-            provider=provider,
-            valid_format=valid,
-            message=msg,
-            tested_at=now,
-        )
 
     @staticmethod
     def update_credential(
@@ -455,6 +504,7 @@ class VaultService:
         *,
         label: Optional[str] = None,
         raw_api_key: Optional[str] = None,
+        account_id: Optional[str] = None,
         master_key: Optional[bytes] = None,
     ) -> CredentialMetadata:
         vpath = _vault_path_for_user(user_id)
@@ -469,6 +519,10 @@ class VaultService:
             if not cred:
                 raise VaultNotFoundError("Credential not found.")
 
+            provider = cred["provider"]
+            if account_id is not None and provider != "cloudflare":
+                raise VaultValidationError(f"Account ID is only supported for Cloudflare, not '{provider}'.")
+
             now = datetime.now(timezone.utc).isoformat()
             if label is not None:
                 clean_label = label.strip()
@@ -476,22 +530,39 @@ class VaultService:
                     raise VaultValidationError("Credential label cannot be empty.")
                 cred["label"] = clean_label
 
-            if raw_api_key is not None:
-                clean_key = raw_api_key.strip()
-                provider = cred["provider"]
-                valid, msg = validate_api_key_format(provider, clean_key)
-                if not valid:
-                    raise VaultValidationError(msg)
-                nonce = os.urandom(12)
+            if raw_api_key is not None or account_id is not None:
                 aes = AESGCM(dek)
+                existing_pt = aes.decrypt(
+                    _b64d(cred["nonce"]),
+                    _b64d(cred["ciphertext"]),
+                    _cred_aad(user_id, credential_id, provider, int(cred.get("key_version", key_version))),
+                ).decode("utf-8")
+                existing_key, existing_aid = _decode_secret_payload(provider, existing_pt)
+
+                if raw_api_key is not None:
+                    clean_key = raw_api_key.strip()
+                    valid, msg = validate_api_key_format(provider, clean_key)
+                    if not valid:
+                        raise VaultValidationError(msg)
+                else:
+                    clean_key = existing_key
+
+                if account_id is not None:
+                    clean_aid: Optional[str] = validate_account_id(account_id)
+                else:
+                    clean_aid = existing_aid
+
+                secret_bytes = _encode_secret_payload(provider, clean_key, clean_aid)
+                nonce = os.urandom(12)
                 ct = aes.encrypt(
                     nonce,
-                    clean_key.encode("utf-8"),
+                    secret_bytes,
                     _cred_aad(user_id, credential_id, provider, key_version),
                 )
                 cred["nonce"] = _b64e(nonce)
                 cred["ciphertext"] = _b64e(ct)
                 cred["masked_key"] = mask_api_key(clean_key)
+                cred["has_account_id"] = bool(clean_aid)
                 cred["key_version"] = key_version
 
             cred["updated_at"] = now
@@ -511,6 +582,7 @@ class VaultService:
             provider=cred["provider"],
             label=cred["label"],
             masked_key=cred["masked_key"],
+            has_account_id=bool(cred.get("has_account_id", False)),
             key_version=int(cred.get("key_version", 1)),
             created_at=cred["created_at"],
             updated_at=cred["updated_at"],

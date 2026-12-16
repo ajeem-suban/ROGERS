@@ -86,6 +86,10 @@ class Project(BaseModel):
     current_stage: Optional[str] = Field(default="research", description="Current active stage")
     stages: Dict[str, StageData] = Field(default_factory=dict, description="Detailed stage progression")
     blueprint: Optional[Blueprint] = Field(default=None, description="Synthesized technical blueprint (Slice 1 & 2)")
+    base_blueprint: Optional[Blueprint] = Field(
+    default=None,
+    description="Cached original AI-generated blueprint used across stages"
+)
     package_metadata: Optional[DeliveryPackageMetadata] = Field(default=None, description="Latest delivery package metadata")
     publishing_history: List[PublishingHistoryEntry] = Field(default_factory=list, description="Audit log of Git publishing operations")
     mission_state: Optional[Dict[str, Any]] = Field(default=None, description="Slice 7 autonomous mission execution state")

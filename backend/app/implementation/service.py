@@ -19,7 +19,7 @@ from .models import (
 )
 from ..models import Project, DevelopmentTask
 from ..providers.base import AIProvider
-from ..providers.factory import get_ai_provider
+from ..providers.resolver import get_user_ai_provider
 from ..scaffolder import ProjectScaffolder, GENERATED_BASE_DIR, resolve_project_dir, slugify
 from ..storage import ProjectStorage
 
@@ -263,7 +263,7 @@ def run_safe_tests(project_dir: Path, timeout: float = 30.0) -> TestResult:
 
 class TaskImplementationService:
     def __init__(self, provider: Optional[AIProvider] = None):
-        self.provider = provider or get_ai_provider()
+        self.provider = provider
 
     def _load_relevant_files(self, project_dir: Path) -> Dict[str, str]:
         """Loads key codebase files for AI context."""
@@ -355,9 +355,13 @@ class TaskImplementationService:
         }
 
         try:
+            provider = self.provider or get_user_ai_provider(
+                getattr(project, "owner_user_id", None)
+            )
+
             # 2. IMPLEMENT: Generate implementation
             log("IMPLEMENT", f"Synthesizing implementation for objective: {target_task.title}")
-            proposal: ImplementationProposal = await self.provider.generate_task_implementation(
+            proposal: ImplementationProposal = await provider.generate_task_implementation(
                 task_title=target_task.title,
                 task_description=target_task.description,
                 project_context=project_context,
@@ -459,7 +463,7 @@ class TaskImplementationService:
                     log("REPAIR", f"Commencing bounded AI repair attempt {attempt}/{MAX_REPAIR_ATTEMPTS}")
 
                     # A. Failure Analysis
-                    failure_analysis = await self.provider.analyze_failure(
+                    failure_analysis = await provider.analyze_failure(
                         task_title=target_task.title,
                         task_description=target_task.description,
                         test_output=current_test_result.stdout + "\n" + current_test_result.stderr + (current_validation.error or ""),
@@ -469,7 +473,7 @@ class TaskImplementationService:
                     log("REPAIR", f"Diagnosis (attempt {attempt}): {failure_analysis.root_cause}")
 
                     # B. Generate Repair
-                    repair_proposal = await self.provider.generate_repair(
+                    repair_proposal = await provider.generate_repair(
                         task_title=target_task.title,
                         task_description=target_task.description,
                         failure_analysis=failure_analysis,

@@ -40,3 +40,6 @@ security-reports/
 frontend/.env
 frontend/.env.*
 !frontend/.env.example
+
+# User-specific generated projects
+/generated_projects/users/

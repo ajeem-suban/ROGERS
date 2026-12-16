@@ -20,7 +20,7 @@ export default function App() {
         <div style={{ background: '#1e293b', borderRadius: '0.75rem', padding: '1.5rem', border: '1px solid #334155' }}>
           <h2 style={{ fontSize: '1.25rem', fontWeight: '600', marginBottom: '1rem' }}>System Status</h2>
           <p>Frontend: <strong>Active</strong></p>
-          <p>Backend API Connected: <strong>{info ? 'Yes' : 'Checking...'}</strong></p>
+          <p>Backend API Connected: <strong>{{info ? 'Yes' : 'Checking...' }}</strong></p>
         </div>
       </main>
     </div>

@@ -1,0 +1,56 @@
+name: ROGERS CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  backend-and-security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt bandit ruff semgrep
+      - name: Run pytest (including credential & contract tests)
+        run: pytest -q
+      - name: Run Bandit security scan
+        run: bandit -r backend/app -ll
+      - name: Run Ruff security checks
+        run: ruff check backend/app/main.py backend/app/security backend/app/routes/auth.py backend/app/routes/keys.py backend/app/routes/privacy.py --select S,E9,F63,F7,F82
+      - name: Run Semgrep Community Edition scan
+        run: semgrep scan --config auto --error
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Run Gitleaks secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install, test & build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test
+          npx tsc --noEmit
+          npm run build

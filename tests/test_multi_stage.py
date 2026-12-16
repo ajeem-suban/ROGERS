@@ -1,5 +1,7 @@
 import pytest
 import os
+import backend.app.orchestrator as orchestrator_module
+from backend.app.providers.builtin_provider import BuiltinProvider
 from pathlib import Path
 from httpx import AsyncClient, ASGITransport
 from backend.app.main import app
@@ -122,3 +124,69 @@ async def test_scaffolding_generator_physical_files():
         # Read README.md content to verify domain-specific text
         content = (project_dir / "README.md").read_text(encoding="utf-8")
         assert "Fleet Route Optimization Platform" in content
+
+class CountingProvider:
+    """Wraps BuiltinProvider and counts blueprint-generation calls."""
+
+    name = "counting-test-provider"
+
+    def __init__(self):
+        self.delegate = BuiltinProvider()
+        self.blueprint_calls = 0
+
+    async def generate_blueprint(self, project_name, project_idea):
+        self.blueprint_calls += 1
+        return await self.delegate.generate_blueprint(
+            project_name,
+            project_idea,
+        )
+
+
+@pytest.mark.asyncio
+async def test_run_all_generates_base_blueprint_only_once(monkeypatch):
+    provider = CountingProvider()
+
+    monkeypatch.setattr(
+        orchestrator_module,
+        "get_user_ai_provider",
+        lambda user_id: provider,
+    )
+
+    transport = ASGITransport(app=app)
+
+    async with AsyncClient(
+        transport=transport,
+        base_url="http://test",
+    ) as ac:
+
+        create_res = await ac.post(
+            "/api/projects",
+            json={
+                "name": "Blueprint Cache Test",
+                "idea": "Build a document intelligence platform with OCR and RAG.",
+            },
+        )
+
+        assert create_res.status_code == 201
+        project_id = create_res.json()["id"]
+
+        run_res = await ac.post(
+            f"/api/projects/{project_id}/run-all"
+        )
+
+        assert run_res.status_code == 200, run_res.text
+
+        # All five stages should reuse one generated blueprint.
+        assert provider.blueprint_calls == 1
+
+        project_res = await ac.get(
+            f"/api/projects/{project_id}"
+        )
+
+        assert project_res.status_code == 200
+
+        project_data = project_res.json()
+
+        # Verify the original blueprint was persisted.
+        assert project_data["base_blueprint"] is not None
+        assert project_data["blueprint"] is not None

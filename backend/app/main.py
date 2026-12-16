@@ -1,3 +1,4 @@
+import ipaddress
 import logging
 import os
 import re
@@ -58,7 +59,14 @@ def get_cors_origins() -> List[str]:
                     f"Invalid production CORS origin '{origin}': HTTPS is required in production."
                 )
             host_part = lower.split("://", 1)[1].split(":", 1)[0]
-            if host_part in ("localhost", "127.0.0.1", "0.0.0.0", "::1"):
+            is_forbidden_host = host_part == "localhost"
+            if not is_forbidden_host:
+                try:
+                    addr = ipaddress.ip_address(host_part.strip("[]"))
+                    is_forbidden_host = addr.is_loopback or addr.is_unspecified
+                except ValueError:
+                    pass
+            if is_forbidden_host:
                 raise RuntimeError(
                     f"Invalid production CORS origin '{origin}': localhost/loopback origins are forbidden in production."
                 )

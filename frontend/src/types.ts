@@ -114,6 +114,7 @@ export interface Project {
   current_stage?: string;
   stages?: Record<string, StageData>;
   blueprint?: Blueprint | null;
+  base_blueprint?: Blueprint | null;
   package_metadata?: DeliveryPackageMetadata | null;
   publishing_history?: PublishingHistoryEntry[];
   mission_state?: MissionState | null;
@@ -509,6 +510,8 @@ export type SupportedProvider =
   | 'anthropic'
   | 'huggingface'
   | 'groq'
+  | 'openrouter'
+  | 'cloudflare'
   | 'other';
 
 export interface UserProfilePublic {
@@ -544,6 +547,7 @@ export interface CredentialMetadata {
   provider: SupportedProvider;
   label: string;
   masked_key: string;
+  has_account_id?: boolean;
   key_version: number;
   created_at: string;
   updated_at: string;
@@ -553,6 +557,7 @@ export interface CredentialMetadata {
 export interface CredentialTestResponse {
   credential_id: string;
   provider: string;
+  verification_status: 'accepted' | 'rejected' | 'unknown';
   valid_format: boolean;
   message: string;
   tested_at: string;

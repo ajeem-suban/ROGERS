@@ -60,6 +60,8 @@ const PROVIDERS: { value: SupportedProvider; label: string }[] = [
   { value: 'anthropic', label: 'Anthropic' },
   { value: 'huggingface', label: 'Hugging Face' },
   { value: 'groq', label: 'Groq' },
+  { value: 'openrouter', label: 'OpenRouter' },
+  { value: 'cloudflare', label: 'Cloudflare Workers AI' },
   { value: 'other', label: 'Other Provider' },
 ];
 
@@ -85,9 +87,15 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
   const [newProvider, setNewProvider] = useState<SupportedProvider>('openai');
   const [newLabel, setNewLabel] = useState('');
   const [newApiKey, setNewApiKey] = useState('');
+  const [newAccountId, setNewAccountId] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editLabel, setEditLabel] = useState('');
   const [editKey, setEditKey] = useState('');
+  const [editAccountId, setEditAccountId] = useState('');
+  const [verificationMap, setVerificationMap] = useState<
+    Record<string, { status: 'accepted' | 'rejected' | 'unknown'; message: string; seq: number }>
+  >({});
+  const testSeqRef = React.useRef(0);
 
   const [summary, setSummary] = useState<PrivacyDataSummary | null>(null);
   const [defaultProvider, setDefaultProvider] = useState(
@@ -157,15 +165,25 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
 
   async function handleAddCredential(e: React.FormEvent) {
     e.preventDefault();
+    if (newProvider === 'cloudflare' && !newAccountId.trim()) {
+      setErrorMsg('Cloudflare Workers AI requires an Account ID.');
+      return;
+    }
     setBusy(true);
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      const created = await addCredential(newProvider, newLabel, newApiKey);
+      const created = await addCredential(
+        newProvider,
+        newLabel,
+        newApiKey,
+        newProvider === 'cloudflare' ? newAccountId.trim() : undefined
+      );
       setNewLabel('');
       setNewApiKey('');
+      setNewAccountId('');
       setCredentials((prev) => [created, ...prev]);
-      setStatusMsg(`SECURED: Encrypted credential '${created.label}' stored in isolated AES-256-GCM vault.`);
+      setStatusMsg(`SAVED: Encrypted credential '${created.label}' stored in isolated AES-256-GCM vault.`);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to store credential.');
     } finally {
@@ -174,16 +192,26 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
   }
 
   async function handleTestCredential(credId: string) {
+    const seq = ++testSeqRef.current;
     setBusy(true);
     setErrorMsg(null);
     setStatusMsg(null);
     try {
       const res = await testCredential(credId);
-      setStatusMsg(
-        res.valid_format
-          ? `AFFIRMATIVE: '${res.provider}' credential verified (${res.message}).`
-          : `NEGATIVE: ${res.message}`
-      );
+      setVerificationMap((prev) => {
+        if ((prev[credId]?.seq || 0) > seq) return prev;
+        return {
+          ...prev,
+          [credId]: { status: res.verification_status, message: res.message, seq },
+        };
+      });
+      if (res.verification_status === 'accepted') {
+        setStatusMsg(`VERIFICATION ACCEPTED: ${res.message}`);
+      } else if (res.verification_status === 'rejected') {
+        setErrorMsg(`VERIFICATION REJECTED: ${res.message}`);
+      } else {
+        setStatusMsg(`VERIFICATION INCONCLUSIVE: ${res.message}`);
+      }
       await loadVaultAndPrivacy();
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to test credential.');
@@ -200,10 +228,12 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
       const updated = await updateCredential(credId, {
         label: editLabel.trim() || undefined,
         api_key: editKey.trim() || undefined,
+        account_id: editAccountId.trim() || undefined,
       });
       setEditingId(null);
       setEditLabel('');
       setEditKey('');
+      setEditAccountId('');
       setCredentials((prev) => prev.map((c) => (c.id === credId ? updated : c)));
       setStatusMsg('ACKNOWLEDGED: Credential updated and re-encrypted.');
     } catch (err: any) {
@@ -607,18 +637,35 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
 
                   <div>
                     <label className="block text-xs text-[var(--rogers-text-muted)] mb-1">
-                      API Key (encrypted at rest; never stored in browser storage)
+                      {newProvider === 'cloudflare' ? 'Cloudflare API Token' : 'API Key'} (encrypted at rest; never stored in browser storage)
                     </label>
                     <input
                       type="password"
                       autoComplete="new-password"
                       value={newApiKey}
                       onChange={(e) => setNewApiKey(e.target.value)}
-                      placeholder="Paste provider API key"
+                      placeholder={newProvider === 'cloudflare' ? 'Paste Cloudflare API token' : 'Paste provider API key'}
                       required
                       className="w-full px-3 py-2 rounded-lg bg-[var(--rogers-bg)] border border-[var(--rogers-border)] text-xs font-mono"
                     />
                   </div>
+
+                  {newProvider === 'cloudflare' && (
+                    <div>
+                      <label className="block text-xs text-[var(--rogers-text-muted)] mb-1">
+                        Cloudflare Account ID (required &amp; encrypted at rest)
+                      </label>
+                      <input
+                        type="password"
+                        autoComplete="off"
+                        value={newAccountId}
+                        onChange={(e) => setNewAccountId(e.target.value)}
+                        placeholder="Paste Cloudflare Account ID"
+                        required
+                        className="w-full px-3 py-2 rounded-lg bg-[var(--rogers-bg)] border border-[var(--rogers-border)] text-xs font-mono"
+                      />
+                    </div>
+                  )}
 
                   <button
                     type="submit"
@@ -655,8 +702,30 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
                                 v{cred.key_version}
                               </span>
                             </div>
-                            <div className="text-xs font-mono text-[var(--rogers-text-muted)] mt-0.5">
-                              {cred.masked_key}
+                            <div className="text-xs font-mono text-[var(--rogers-text-muted)] mt-0.5 flex items-center gap-2 flex-wrap">
+                              <span>{cred.masked_key}</span>
+                              {cred.has_account_id && (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-500/15 border border-slate-500/30">
+                                  ACCOUNT ID STORED
+                                </span>
+                              )}
+                              {verificationMap[cred.id] && (
+                                <span
+                                  className={`text-[10px] px-1.5 py-0.5 rounded font-semibold uppercase ${
+                                    verificationMap[cred.id].status === 'accepted'
+                                      ? 'bg-blue-600/15 text-blue-500 border border-blue-500/30'
+                                      : verificationMap[cred.id].status === 'rejected'
+                                      ? 'bg-red-600/15 text-red-500 border border-red-500/30'
+                                      : 'bg-amber-500/15 text-amber-500 border border-amber-500/30'
+                                  }`}
+                                >
+                                  {verificationMap[cred.id].status === 'accepted'
+                                    ? 'ACCEPTED'
+                                    : verificationMap[cred.id].status === 'rejected'
+                                    ? 'REJECTED'
+                                    : 'INCONCLUSIVE'}
+                                </span>
+                              )}
                             </div>
                           </div>
 
@@ -675,6 +744,7 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
                                 setEditingId(editingId === cred.id ? null : cred.id);
                                 setEditLabel(cred.label);
                                 setEditKey('');
+                                setEditAccountId('');
                               }}
                               className="px-2.5 py-1 rounded border border-[var(--rogers-border)] hover:bg-[var(--rogers-surface-elevated)] text-xs font-semibold"
                             >
@@ -708,6 +778,16 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
                               placeholder="New API key (optional)"
                               className="px-2.5 py-1.5 rounded bg-[var(--rogers-bg)] border border-[var(--rogers-border)] text-xs font-mono"
                             />
+                            {cred.provider === 'cloudflare' && (
+                              <input
+                                type="password"
+                                autoComplete="off"
+                                value={editAccountId}
+                                onChange={(e) => setEditAccountId(e.target.value)}
+                                placeholder="New Cloudflare Account ID (optional)"
+                                className="px-2.5 py-1.5 rounded bg-[var(--rogers-bg)] border border-[var(--rogers-border)] text-xs font-mono sm:col-span-2"
+                              />
+                            )}
                             <div className="sm:col-span-2 flex gap-2">
                               <button
                                 type="button"

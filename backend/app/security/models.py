@@ -6,7 +6,16 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, Field
 
-SupportedProvider = Literal["openai", "gemini", "anthropic", "huggingface", "groq", "other"]
+SupportedProvider = Literal[
+    "openai",
+    "gemini",
+    "anthropic",
+    "huggingface",
+    "groq",
+    "openrouter",
+    "cloudflare",
+    "other",
+]
 
 
 class UserProfile(BaseModel):
@@ -83,12 +92,14 @@ class AuthMeResponse(BaseModel):
 class CredentialCreateRequest(BaseModel):
     provider: SupportedProvider
     label: str = Field(..., min_length=1, max_length=80)
-    api_key: str = Field(..., min_length=8, max_length=512)
+    api_key: str = Field(..., min_length=1, max_length=512)
+    account_id: Optional[str] = Field(default=None, max_length=128)
 
 
 class CredentialUpdateRequest(BaseModel):
     label: Optional[str] = Field(default=None, min_length=1, max_length=80)
-    api_key: Optional[str] = Field(default=None, min_length=8, max_length=512)
+    api_key: Optional[str] = Field(default=None, max_length=512)
+    account_id: Optional[str] = Field(default=None, max_length=128)
 
 
 class CredentialMetadata(BaseModel):
@@ -96,6 +107,7 @@ class CredentialMetadata(BaseModel):
     provider: SupportedProvider
     label: str
     masked_key: str
+    has_account_id: bool = False
     key_version: int = 1
     created_at: str
     updated_at: str
@@ -105,6 +117,7 @@ class CredentialMetadata(BaseModel):
 class CredentialTestResponse(BaseModel):
     credential_id: str
     provider: str
+    verification_status: Literal["accepted", "rejected", "unknown"]
     valid_format: bool
     message: str
     tested_at: str

@@ -99,8 +99,8 @@ async function request<T>(endpoint: string, options?: RequestInit): Promise<T> {
   }
 
   if (response.status === 204) {
-    return {} as T;
-  }
+  return undefined as T;
+}
 
   return response.json();
 }
@@ -499,11 +499,17 @@ export async function listCredentials(): Promise<CredentialMetadata[]> {
 export async function addCredential(
   provider: SupportedProvider,
   label: string,
-  apiKey: string
+  apiKey: string,
+  accountId?: string
 ): Promise<CredentialMetadata> {
   return request<CredentialMetadata>('/keys', {
     method: 'POST',
-    body: JSON.stringify({ provider, label, api_key: apiKey }),
+    body: JSON.stringify({
+      provider,
+      label,
+      api_key: apiKey,
+      ...(accountId ? { account_id: accountId } : {}),
+    }),
   });
 }
 
@@ -515,7 +521,7 @@ export async function testCredential(credentialId: string): Promise<CredentialTe
 
 export async function updateCredential(
   credentialId: string,
-  payload: { label?: string; api_key?: string }
+  payload: { label?: string; api_key?: string; account_id?: string }
 ): Promise<CredentialMetadata> {
   return request<CredentialMetadata>(`/keys/${credentialId}`, {
     method: 'PATCH',
