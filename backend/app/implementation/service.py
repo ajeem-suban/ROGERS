@@ -16,14 +16,47 @@ from .models import (
     FailureAnalysis,
     RepairAttempt,
     MissionLogEntry,
+    ReviewResult,
 )
 from ..models import Project, DevelopmentTask
 from ..providers.base import AIProvider
 from ..providers.resolver import get_user_ai_provider
+from ..ai.communication_manager import ROGERSAICommunicationManager
+from ..ai.context_manager import ProjectContextManager
+from ..events import MissionEventBus, RedSirenStore
 from ..scaffolder import ProjectScaffolder, GENERATED_BASE_DIR, resolve_project_dir, slugify
 from ..storage import ProjectStorage
 
 MAX_REPAIR_ATTEMPTS = 3
+MAX_SUBPROCESS_OUTPUT_CHARS = 25000
+_SENSITIVE_ENV_PREFIXES = (
+    "ROGERS_",
+    "OPENAI_",
+    "GROQ_",
+    "GEMINI_",
+    "ANTHROPIC_",
+    "OPENROUTER_",
+    "CLOUDFLARE_",
+    "HUGGINGFACE_",
+    "GOOGLE_",
+    "HF_",
+)
+
+
+def _build_sanitized_subprocess_env(work_dir: Path) -> Dict[str, str]:
+    """Builds a minimal, secret-free environment for running generated project tests."""
+    env: Dict[str, str] = {}
+    for k, v in os.environ.items():
+        upper = k.upper()
+        if any(upper.startswith(pref) for pref in _SENSITIVE_ENV_PREFIXES):
+            continue
+        if "SECRET" in upper or "TOKEN" in upper or "API_KEY" in upper or "PASSWORD" in upper:
+            continue
+        env[k] = v
+    existing_pythonpath = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = f"{work_dir}{os.pathsep}{existing_pythonpath}" if existing_pythonpath else str(work_dir)
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    return env
 
 
 class PathSecurityError(Exception):
@@ -186,9 +219,7 @@ def run_safe_tests(project_dir: Path, timeout: float = 30.0) -> TestResult:
 
     start_time = datetime.now()
     try:
-        env = os.environ.copy()
-        existing_pythonpath = env.get("PYTHONPATH", "")
-        env["PYTHONPATH"] = f"{work_dir}{os.pathsep}{existing_pythonpath}"
+        env = _build_sanitized_subprocess_env(work_dir)
 
         result = subprocess.run(
             cmd,
@@ -201,8 +232,8 @@ def run_safe_tests(project_dir: Path, timeout: float = 30.0) -> TestResult:
         )
         duration = round((datetime.now() - start_time).total_seconds(), 2)
 
-        stdout = result.stdout or ""
-        stderr = result.stderr or ""
+        stdout = (result.stdout or "")[:MAX_SUBPROCESS_OUTPUT_CHARS]
+        stderr = (result.stderr or "")[:MAX_SUBPROCESS_OUTPUT_CHARS]
         exit_code = result.returncode
 
         # Parse pytest output
@@ -264,31 +295,11 @@ def run_safe_tests(project_dir: Path, timeout: float = 30.0) -> TestResult:
 class TaskImplementationService:
     def __init__(self, provider: Optional[AIProvider] = None):
         self.provider = provider
+        self.comm_manager = ROGERSAICommunicationManager(override_provider=provider)
 
-    def _load_relevant_files(self, project_dir: Path) -> Dict[str, str]:
-        """Loads key codebase files for AI context."""
-        relevant_files: Dict[str, str] = {}
-        candidate_paths = [
-            "backend/app/main.py",
-            "backend/app/models.py",
-            "backend/requirements.txt",
-            "backend/tests/test_api.py",
-        ]
-        # Also discover any existing routes or services
-        for py_file in project_dir.glob("backend/app/**/*.py"):
-            rel = str(py_file.relative_to(project_dir)).replace("\\", "/")
-            if rel not in candidate_paths:
-                candidate_paths.append(rel)
-
-        for candidate in candidate_paths:
-            file_path = project_dir / candidate
-            if file_path.is_file():
-                try:
-                    with open(file_path, "r", encoding="utf-8") as f:
-                        relevant_files[candidate] = f.read()
-                except Exception:
-                    pass
-        return relevant_files
+    def _load_relevant_files(self, project_dir: Path, task: Optional[DevelopmentTask] = None) -> Dict[str, str]:
+        """Loads relevant codebase files using ProjectContextManager."""
+        return ProjectContextManager.select_relevant_files(project_dir, task=task)
 
     async def implement_task(self, project: Project, task_identifier: str) -> TaskImplementationResult:
         """
@@ -329,20 +340,25 @@ class TaskImplementationService:
 
         log("RECON", f"Mission initialized for task: '{target_task.title}'")
 
-        # 1. RECON: Inspect relevant files
-        relevant_files = self._load_relevant_files(project_dir)
+        # 1. RECON: Inspect relevant files via ProjectContextManager
+        project_context, relevant_files = ProjectContextManager.build_developer_context(
+            project=project,
+            project_dir=project_dir,
+            task=target_task,
+        )
         log("RECON", f"Codebase inspected ({len(relevant_files)} files loaded for context)")
-
-        project_context = {
-            "name": project.name,
-            "idea": project.idea,
-            "tech_stack": project.blueprint.tech_stack.model_dump(),
-            "architecture": project.blueprint.architecture.model_dump()
-        }
 
         # Update task status to implementing
         target_task.status = "implementing"
         ProjectStorage.save(project)
+        MissionEventBus.emit(
+            project_id=project.id,
+            event_type="task_started",
+            stage="development",
+            message=f"Development started for task: {target_task.title}",
+            agent="developer",
+            metadata={"task_id": target_task.id or target_task.title},
+        )
 
         # Verifiable security checks
         security_checks = {
@@ -355,19 +371,68 @@ class TaskImplementationService:
         }
 
         try:
-            provider = self.provider or get_user_ai_provider(
-                getattr(project, "owner_user_id", None)
-            )
+            task_key = target_task.id or target_task.title
 
-            # 2. IMPLEMENT: Generate implementation
-            log("IMPLEMENT", f"Synthesizing implementation for objective: {target_task.title}")
-            proposal: ImplementationProposal = await provider.generate_task_implementation(
+            # 2. IMPLEMENT: Generate implementation via Central AI Communication Manager
+            log("IMPLEMENT", f"Developer AI synthesizing implementation for objective: {target_task.title}")
+            proposal: ImplementationProposal = await self.comm_manager.request_implementation(
+                project=project,
+                task_id=task_key,
                 task_title=target_task.title,
                 task_description=target_task.description,
                 project_context=project_context,
-                relevant_files=relevant_files
+                relevant_files=relevant_files,
             )
-            log("IMPLEMENT", f"Implementation generated ({len(proposal.changes)} file operations)")
+            log("IMPLEMENT", f"Developer AI generated {len(proposal.changes)} file operations")
+
+            # 2b. REVIEW: Independent Reviewer AI check before disk write
+            review_result: Optional[ReviewResult] = None
+            try:
+                reviewer_ctx = ProjectContextManager.build_reviewer_context(project, target_task)
+                review_result = await self.comm_manager.request_review(
+                    project=project,
+                    task_id=task_key,
+                    task_title=target_task.title,
+                    task_description=target_task.description,
+                    project_context=reviewer_ctx,
+                    proposed_changes=[c.model_dump() for c in proposal.changes],
+                    relevant_files=relevant_files,
+                )
+                log(
+                    "REVIEW",
+                    f"Reviewer AI ({review_result.reviewer_provider or 'reviewer'}): approved={review_result.approved} — {review_result.summary}",
+                    level="success" if review_result.approved else "warning",
+                )
+                if not review_result.approved:
+                    log("IMPLEMENT", "Handing Reviewer AI findings back to Developer AI for revision", level="warning")
+                    revised_ctx = {**project_context, "reviewer_feedback": review_result.model_dump()}
+                    proposal = await self.comm_manager.request_implementation(
+                        project=project,
+                        task_id=task_key,
+                        task_title=target_task.title,
+                        task_description=target_task.description,
+                        project_context=revised_ctx,
+                        relevant_files=relevant_files,
+                    )
+                    review_result = await self.comm_manager.request_review(
+                        project=project,
+                        task_id=task_key,
+                        task_title=target_task.title,
+                        task_description=target_task.description,
+                        project_context=reviewer_ctx,
+                        proposed_changes=[c.model_dump() for c in proposal.changes],
+                        relevant_files=relevant_files,
+                    )
+                    log(
+                        "REVIEW",
+                        f"Re-review after revision: approved={review_result.approved} — {review_result.summary}",
+                        level="success" if review_result.approved else "warning",
+                    )
+            except NotImplementedError:
+                review_result = ReviewResult(
+                    approved=True,
+                    summary="Static review fallback (provider does not implement independent AI review).",
+                )
 
             # 3. SECURE: Sandbox validation
             validated_operations: List[Tuple[Path, FileOperation]] = []
@@ -407,6 +472,15 @@ class TaskImplementationService:
                 ))
 
             log("WRITE", f"Applied {len(final_changes)} file modifications to disk")
+            ProjectContextManager.invalidate_project_context(project.id)
+            MissionEventBus.emit(
+                project_id=project.id,
+                event_type="file_modified",
+                stage="development",
+                message=f"Modified {len(files_changed)} file(s): {', '.join(files_changed[:4])}",
+                agent="developer",
+                metadata={"files_changed": files_changed},
+            )
 
             # 6. VALIDATE: Static compilation check
             target_task.status = "validating"
@@ -415,14 +489,35 @@ class TaskImplementationService:
             validation = run_safe_validation(project_dir)
             if validation.status == "passed":
                 log("VALIDATE", "Static bytecode & syntax compilation passed with 0 errors", level="success")
+                MissionEventBus.emit(
+                    project_id=project.id,
+                    event_type="validation_passed",
+                    stage="development",
+                    message="Static compilation & syntax check passed.",
+                    agent="reviewer",
+                )
             else:
                 log("VALIDATE", f"Static compilation error: {validation.error}", level="warning")
+                MissionEventBus.emit(
+                    project_id=project.id,
+                    event_type="validation_failed",
+                    stage="testing",
+                    message=f"Static compilation error: {validation.error}",
+                    agent="tester",
+                )
 
             # 7. TEST: Safe test execution
             target_task.status = "testing"
             ProjectStorage.save(project)
 
             log("TEST", "Executing safe automated pytest runner")
+            MissionEventBus.emit(
+                project_id=project.id,
+                event_type="test_started",
+                stage="testing",
+                message=f"Testing started for '{target_task.title}'.",
+                agent="tester",
+            )
             test_result = run_safe_tests(project_dir)
 
             repair_attempts: List[RepairAttempt] = []
@@ -444,16 +539,56 @@ class TaskImplementationService:
 
             elif test_result.status == "passed":
                 log("TEST", f"All tests passed ({test_result.tests_passed}/{test_result.tests_total} in {test_result.duration_seconds}s)", level="success")
+                MissionEventBus.emit(
+                    project_id=project.id,
+                    event_type="test_passed",
+                    stage="testing",
+                    message=f"All tests passed ({test_result.tests_passed}/{test_result.tests_total}).",
+                    agent="tester",
+                    metadata={"tests_passed": test_result.tests_passed, "tests_total": test_result.tests_total},
+                )
                 target_task.status = "verified"
                 overall_status = "success"
                 is_verified = True
                 log("VERIFY", "Mission Verified: Feature operational and all test assertions satisfied", level="success")
 
             else:
-                # Tests failed or compilation failed -> Enter bounded repair loop
+                # Tests failed or compilation failed -> Record Red Siren & Enter bounded repair loop
                 log("TEST", f"Test failure detected: {test_result.failure_summary or 'Assertions failed'}", level="error")
+                MissionEventBus.emit(
+                    project_id=project.id,
+                    event_type="test_failed",
+                    stage="testing",
+                    message=f"Test failure detected: {test_result.failure_summary or 'Assertions failed'}",
+                    agent="tester",
+                    metadata={"tests_failed": test_result.tests_failed, "tests_total": test_result.tests_total},
+                )
+                siren_issue = RedSirenStore.record_issue(
+                    project_id=project.id,
+                    title=f"Test failure in {target_task.title}",
+                    description=test_result.failure_summary or validation.error or "Automated test assertions failed.",
+                    severity="HIGH" if test_result.tests_failed > 0 else "CRITICAL",
+                    affected_component=", ".join(files_changed) if files_changed else target_task.title,
+                    task_id=target_task.id,
+                    detection_source="pytest",
+                )
                 target_task.status = "repairing"
                 ProjectStorage.save(project)
+
+                RedSirenStore.update_issue(
+                    project.id,
+                    siren_issue.id,
+                    status="UNDER_REPAIR",
+                    repair_info="Hulk Repair Unit initiated automated diagnosis and repair.",
+                )
+                MissionEventBus.emit(
+                    project_id=project.id,
+                    event_type="siren_repair_started",
+                    stage="repair",
+                    message=f"HULK SMASH! Repair started for: {siren_issue.title}",
+                    agent="repair",
+                    metadata={"issue_id": siren_issue.id},
+                )
 
                 current_test_result = test_result
                 current_validation = validation
@@ -463,23 +598,27 @@ class TaskImplementationService:
                     log("REPAIR", f"Commencing bounded AI repair attempt {attempt}/{MAX_REPAIR_ATTEMPTS}")
 
                     # A. Failure Analysis
-                    failure_analysis = await provider.analyze_failure(
+                    failure_analysis = await self.comm_manager.request_failure_analysis(
+                        project=project,
+                        task_id=task_key,
                         task_title=target_task.title,
                         task_description=target_task.description,
                         test_output=current_test_result.stdout + "\n" + current_test_result.stderr + (current_validation.error or ""),
-                        relevant_files=self._load_relevant_files(project_dir),
-                        current_implementation=proposal
+                        relevant_files=self._load_relevant_files(project_dir, task=target_task),
+                        current_implementation=proposal,
                     )
                     log("REPAIR", f"Diagnosis (attempt {attempt}): {failure_analysis.root_cause}")
 
                     # B. Generate Repair
-                    repair_proposal = await provider.generate_repair(
+                    repair_proposal = await self.comm_manager.request_repair(
+                        project=project,
+                        task_id=task_key,
                         task_title=target_task.title,
                         task_description=target_task.description,
                         failure_analysis=failure_analysis,
                         test_output=current_test_result.stdout + "\n" + current_test_result.stderr,
-                        relevant_files=self._load_relevant_files(project_dir),
-                        attempt=attempt
+                        relevant_files=self._load_relevant_files(project_dir, task=target_task),
+                        attempt=attempt,
                     )
 
                     # C. Path Sandbox Validation
@@ -516,6 +655,7 @@ class TaskImplementationService:
                         ))
 
                     # F. Validate repair
+                    ProjectContextManager.invalidate_project_context(project.id)
                     current_validation = run_safe_validation(project_dir)
 
                     # G. Re-test
@@ -545,12 +685,36 @@ class TaskImplementationService:
                     is_verified = True
                     test_result = current_test_result
                     validation = current_validation
+                    RedSirenStore.update_issue(
+                        project.id,
+                        siren_issue.id,
+                        status="RESOLVED",
+                        repair_info=f"Resolved on repair attempt {len(repair_attempts)}/{MAX_REPAIR_ATTEMPTS}.",
+                        validation_result="passed",
+                        validation_passed=True,
+                    )
+                    MissionEventBus.emit(
+                        project_id=project.id,
+                        event_type="siren_resolved",
+                        stage="final_validation",
+                        message=f"Red Siren cleared: {siren_issue.title} validated and resolved.",
+                        agent="tester",
+                        metadata={"issue_id": siren_issue.id},
+                    )
                 else:
                     target_task.status = "failed"
                     overall_status = "failed"
                     is_verified = False
                     test_result = current_test_result
                     validation = current_validation
+                    RedSirenStore.update_issue(
+                        project.id,
+                        siren_issue.id,
+                        status="DETECTED",
+                        repair_info=f"Automated repair attempted {len(repair_attempts)} time(s); manual Hulk Smash repair required.",
+                        validation_result="failed",
+                        validation_passed=False,
+                    )
                     log("VERIFY", f"Verification failed. Maximum repair attempts reached ({MAX_REPAIR_ATTEMPTS}).", level="error")
 
             result = TaskImplementationResult(
@@ -565,7 +729,8 @@ class TaskImplementationService:
                 repair_attempts=repair_attempts,
                 mission_logs=mission_logs,
                 verified=is_verified,
-                security_checks=security_checks
+                security_checks=security_checks,
+                review_result=review_result,
             )
 
             target_task.implementation_result = result

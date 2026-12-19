@@ -1,49 +1,101 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Header } from './components/Header';
-import { ProjectForm } from './components/ProjectForm';
-import { StageStepper } from './components/StageStepper';
-import { StageInspector } from './components/StageInspector';
-import { BlueprintView } from './components/BlueprintView';
 import { ProjectsDrawer } from './components/ProjectsDrawer';
 import { ErrorAlert } from './components/ErrorAlert';
 import { GoogleAuthModal } from './components/GoogleAuthModal';
-import { AccountSettingsModal } from './components/AccountSettingsModal';
 import { StartupSequence } from './components/StartupSequence';
 import { CommandTerminal, OperationLogItem } from './components/CommandTerminal';
+import { CommandNavigation } from './components/CommandNavigation';
+import { RedSirenBanner } from './components/RedSirenBanner';
+import { CommandDashboard } from './components/CommandDashboard';
+import { DesignWorkspace } from './components/workspaces/DesignWorkspace';
+import { DevelopmentWorkspace } from './components/workspaces/DevelopmentWorkspace';
+import { TestingWorkspace } from './components/workspaces/TestingWorkspace';
+import { HulkSmashWorkspace } from './components/workspaces/HulkSmashWorkspace';
+import { LiveProgressWorkspace } from './components/workspaces/LiveProgressWorkspace';
+import { AITeamWorkspace } from './components/workspaces/AITeamWorkspace';
+import { ArchiveWorkspace } from './components/workspaces/ArchiveWorkspace';
+import { SettingsWorkspace } from './components/workspaces/SettingsWorkspace';
+import {
+  AVENGERS_DIALOGUES,
+  DEFAULT_APP_PREFERENCES,
+  RogersAppPreferences,
+  WORKSPACE_THEMES,
+} from './design/tokens';
 import {
   createProject,
+  deleteProject,
   getProject,
+  listProjectIssues,
+  listProjects,
   runStage,
   approveStage,
   modifyStage,
   runAllStages,
 } from './api/rogers';
-import { AuthMeResponse, Project, StageData, UserPreferences, UserProfilePublic } from './types';
+import {
+  AuthMeResponse,
+  Project,
+  RedSirenIssue,
+  UserPreferences,
+  UserProfilePublic,
+  WorkspaceId,
+} from './types';
 
-type ViewMode = 'form' | 'pipeline' | 'blueprint' | 'error';
-
-function loadInitialTheme(): 'dark' | 'light' {
+function loadAppPreferences(): RogersAppPreferences {
   try {
-    const saved = window.localStorage.getItem('rogers_theme');
-    if (saved === 'light' || saved === 'dark') return saved;
+    const raw = window.localStorage.getItem('rogers_app_preferences');
+    if (raw) {
+      return { ...DEFAULT_APP_PREFERENCES, ...JSON.parse(raw) };
+    }
   } catch {
     // ignore storage errors
   }
-  return 'dark';
+  return DEFAULT_APP_PREFERENCES;
+}
+
+function loadInitialTheme(): 'light' | 'dark' | 'system' {
+  try {
+    const saved = window.localStorage.getItem('rogers_theme');
+    if (saved === 'light' || saved === 'dark' || saved === 'system') return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return 'light';
+}
+
+function resolveThemeMode(theme: 'light' | 'dark' | 'system'): 'light' | 'dark' {
+  if (theme === 'dark') return 'dark';
+  if (theme === 'light') return 'light';
+  if (typeof window !== 'undefined' && window.matchMedia) {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  return 'light';
 }
 
 export const App: React.FC = () => {
   const [startupDone, setStartupDone] = useState(false);
-  const [theme, setTheme] = useState<'dark' | 'light'>(loadInitialTheme);
-  const [viewMode, setViewMode] = useState<ViewMode>('form');
+  const [theme, setTheme] = useState<'light' | 'dark' | 'system'>(loadInitialTheme);
+  const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>(() =>
+    resolveThemeMode(loadInitialTheme())
+  );
+  const [appPrefs, setAppPrefs] = useState<RogersAppPreferences>(loadAppPreferences);
+  const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceId>(
+    loadAppPreferences().defaultWorkspace
+  );
+
+  const [projects, setProjects] = useState<Project[]>([]);
   const [currentProject, setCurrentProject] = useState<Project | null>(null);
   const [selectedStageName, setSelectedStageName] = useState<string>('research');
+  const [issues, setIssues] = useState<RedSirenIssue[]>([]);
+  const [selectedIssue, setSelectedIssue] = useState<RedSirenIssue | null>(null);
+
   const [isLoadingStage, setIsLoadingStage] = useState(false);
   const [isRunningAll, setIsRunningAll] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [contextualBanner, setContextualBanner] = useState<string | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
   const [authUser, setAuthUser] = useState<UserProfilePublic | null>(null);
   const [authPrefs, setAuthPrefs] = useState<UserPreferences | null>(null);
@@ -51,19 +103,60 @@ export const App: React.FC = () => {
   const [systemHealth, setSystemHealth] = useState<{ status: string; active_provider: string } | null>(null);
   const [operationLogs, setOperationLogs] = useState<OperationLogItem[]>([]);
 
+  // Apply light/dark theme, typography scale, and reduced-motion preferences
   useEffect(() => {
     const root = document.documentElement;
-    if (theme === 'dark') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
+    const apply = () => {
+      const resolved = resolveThemeMode(theme);
+      setResolvedTheme(resolved);
+      if (resolved === 'dark') {
+        root.classList.add('dark');
+      } else {
+        root.classList.remove('dark');
+      }
+    };
+    apply();
     try {
       window.localStorage.setItem('rogers_theme', theme);
     } catch {
       // ignore storage errors
     }
+
+    if (theme === 'system' && typeof window !== 'undefined' && window.matchMedia) {
+      const mq = window.matchMedia('(prefers-color-scheme: dark)');
+      const listener = () => apply();
+      mq.addEventListener('change', listener);
+      return () => mq.removeEventListener('change', listener);
+    }
   }, [theme]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const scaleMap = { standard: '0.95', comfortable: '1', large: '1.08' };
+    root.style.setProperty('--rogers-font-scale', scaleMap[appPrefs.fontSize]);
+    if (appPrefs.reducedMotion) {
+      root.classList.add('reduced-motion');
+    } else {
+      root.classList.remove('reduced-motion');
+    }
+    try {
+      window.localStorage.setItem('rogers_app_preferences', JSON.stringify(appPrefs));
+    } catch {
+      // ignore storage errors
+    }
+  }, [appPrefs]);
+
+  const updateAppPreferences = (partial: Partial<RogersAppPreferences>) => {
+    setAppPrefs((prev) => ({ ...prev, ...partial }));
+  };
+
+  const triggerDialogue = (message: string) => {
+    if (!appPrefs.easterEggsEnabled) return;
+    setContextualBanner(message);
+    window.setTimeout(() => {
+      setContextualBanner((curr) => (curr === message ? null : curr));
+    }, 5500);
+  };
 
   const appendLog = (entry: Omit<OperationLogItem, 'id' | 'timestamp'>) => {
     const now = new Date().toLocaleTimeString([], { hour12: false });
@@ -73,14 +166,55 @@ export const App: React.FC = () => {
     ]);
   };
 
-  // 1. Start a New Project (Dispatch)
+  const refreshProjectsList = useCallback(async () => {
+    try {
+      const list = await listProjects();
+      setProjects(list);
+    } catch {
+      // ignore when backend is offline
+    }
+  }, []);
+
+  const refreshIssues = useCallback(async (projectId?: string) => {
+    const id = projectId || currentProject?.id;
+    if (!id) {
+      setIssues([]);
+      return;
+    }
+    try {
+      const list = await listProjectIssues(id);
+      setIssues(list);
+    } catch {
+      // ignore
+    }
+  }, [currentProject?.id]);
+
+  useEffect(() => {
+    if (startupDone) {
+      void refreshProjectsList();
+    }
+  }, [startupDone, refreshProjectsList]);
+
+  useEffect(() => {
+    if (!currentProject?.id) {
+      setIssues([]);
+      return;
+    }
+    void refreshIssues(currentProject.id);
+    const timer = window.setInterval(() => {
+      void refreshIssues(currentProject.id);
+    }, 8000);
+    return () => window.clearInterval(timer);
+  }, [currentProject?.id, refreshIssues]);
+
   const handleStartProject = async (name: string, idea: string) => {
     setErrorMessage('');
     try {
       const created = await createProject({ name, idea });
       setCurrentProject(created);
       setSelectedStageName('research');
-      setViewMode('pipeline');
+      setActiveWorkspace('design');
+      triggerDialogue(AVENGERS_DIALOGUES.missionStart);
       appendLog({
         command: `dispatch ${created.name}`,
         status: 'ACKNOWLEDGED',
@@ -95,6 +229,7 @@ export const App: React.FC = () => {
         current_stage: 'research',
         stages: updatedStages,
       });
+      await refreshProjectsList();
       appendLog({
         command: 'recon research',
         status: 'AFFIRMATIVE',
@@ -102,7 +237,6 @@ export const App: React.FC = () => {
       });
     } catch (err: any) {
       setErrorMessage(err.message || 'Failed to initialize project.');
-      setViewMode('error');
       appendLog({
         command: `dispatch ${name}`,
         status: 'NEGATIVE',
@@ -113,16 +247,13 @@ export const App: React.FC = () => {
     }
   };
 
-  // 2. Select a stage to inspect
-  const handleSelectStage = (stageName: string) => {
-    setSelectedStageName(stageName);
-  };
-
-  // 3. Run or Regenerate a Stage
   const handleRunStage = async (stageName: string, guidance?: string) => {
     if (!currentProject) return;
     setIsLoadingStage(true);
     setErrorMessage('');
+    if (stageName === 'development') {
+      triggerDialogue(AVENGERS_DIALOGUES.finalStageRunning);
+    }
     try {
       const updatedStage = await runStage(currentProject.id, stageName, guidance);
       const updatedStages = { ...(currentProject.stages || {}), [stageName]: updatedStage };
@@ -137,22 +268,14 @@ export const App: React.FC = () => {
         status: 'AFFIRMATIVE',
         output: `Stage '${stageName}' completed.`,
       });
-      if (freshProject.blueprint && stageName === 'development') {
-        setViewMode('blueprint');
-      }
     } catch (err: any) {
       setErrorMessage(err.message || `Failed to run stage '${stageName}'.`);
-      appendLog({
-        command: `execute ${stageName}`,
-        status: 'NEGATIVE',
-        output: err.message || 'Stage execution failed.',
-      });
+      triggerDialogue(AVENGERS_DIALOGUES.retryPersistence);
     } finally {
       setIsLoadingStage(false);
     }
   };
 
-  // 4. Approve a Stage and advance
   const handleApproveStage = async (stageName: string) => {
     if (!currentProject) return;
     setIsLoadingStage(true);
@@ -166,6 +289,9 @@ export const App: React.FC = () => {
       if (currentIdx < stageKeys.length - 1) {
         const nextStageName = stageKeys[currentIdx + 1];
         setSelectedStageName(nextStageName);
+        if (nextStageName === 'development') {
+          triggerDialogue(AVENGERS_DIALOGUES.finalStageRunning);
+        }
         await runStage(currentProject.id, nextStageName);
         const refetched = await getProject(currentProject.id);
         setCurrentProject(refetched);
@@ -175,11 +301,12 @@ export const App: React.FC = () => {
           output: `Approved '${stageName}' and advanced to '${nextStageName}'.`,
         });
       } else {
-        setViewMode('blueprint');
+        setActiveWorkspace('development');
+        triggerDialogue(AVENGERS_DIALOGUES.finalSuccess);
         appendLog({
           command: `advance ${stageName}`,
           status: 'AFFIRMATIVE',
-          output: 'MISSION COMPLETE: All stages approved. Engineering blueprint ready.',
+          output: 'MISSION COMPLETE: All stages approved. Entering Development workspace.',
         });
       }
     } catch (err: any) {
@@ -189,7 +316,6 @@ export const App: React.FC = () => {
     }
   };
 
-  // 5. Modify a Stage
   const handleModifyStage = async (stageName: string, modifications: Record<string, any>) => {
     if (!currentProject) return;
     setIsLoadingStage(true);
@@ -209,15 +335,16 @@ export const App: React.FC = () => {
     }
   };
 
-  // 6. Run all stages automatically
   const handleRunAllStages = async () => {
     if (!currentProject) return;
     setIsRunningAll(true);
     setErrorMessage('');
+    triggerDialogue(AVENGERS_DIALOGUES.criticalExecution);
     try {
       const completed = await runAllStages(currentProject.id);
       setCurrentProject(completed);
-      setViewMode('blueprint');
+      setActiveWorkspace('development');
+      triggerDialogue(AVENGERS_DIALOGUES.finalSuccess);
       appendLog({
         command: 'advance all',
         status: 'AFFIRMATIVE',
@@ -230,30 +357,32 @@ export const App: React.FC = () => {
     }
   };
 
-  // Switch to project selected from drawer or terminal
   const handleSelectProject = (p: Project) => {
     setCurrentProject(p);
+    setSelectedStageName(p.current_stage || 'research');
     if (p.blueprint || p.status === 'completed') {
-      setViewMode('blueprint');
+      setActiveWorkspace('development');
     } else {
-      setViewMode('pipeline');
-      setSelectedStageName(p.current_stage || 'research');
+      setActiveWorkspace('design');
     }
+  };
+
+  const handleDeleteProject = async (projectId: string) => {
+    await deleteProject(projectId);
+    if (currentProject?.id === projectId) {
+      setCurrentProject(null);
+    }
+    await refreshProjectsList();
   };
 
   const handleResetToNew = () => {
     setCurrentProject(null);
     setErrorMessage('');
-    setViewMode('form');
+    setActiveWorkspace('command');
   };
 
-  const currentStages = currentProject?.stages || {};
-  const activeStageData: StageData = currentStages[selectedStageName] || {
-    name: selectedStageName,
-    label: selectedStageName,
-    status: 'pending',
-    updated_at: new Date().toISOString(),
-  };
+  const wsTheme = WORKSPACE_THEMES[activeWorkspace];
+  const activeIssuesCount = issues.filter((i) => i.status !== 'RESOLVED').length;
 
   return (
     <>
@@ -265,7 +394,11 @@ export const App: React.FC = () => {
             if (auth?.authenticated && auth.user) {
               setAuthUser(auth.user);
               setAuthPrefs(auth.preferences || null);
-              if (auth.preferences?.theme === 'light' || auth.preferences?.theme === 'dark') {
+              if (
+                auth.preferences?.theme === 'light' ||
+                auth.preferences?.theme === 'dark' ||
+                auth.preferences?.theme === 'system'
+              ) {
                 setTheme(auth.preferences.theme);
               }
             }
@@ -278,17 +411,41 @@ export const App: React.FC = () => {
       )}
 
       {startupDone && (
-        <div className="min-h-screen war-room-grid bg-[var(--rogers-bg)] text-[var(--rogers-text)] flex flex-col">
+        <div
+          className={`min-h-screen war-room-grid bg-gradient-to-br ${
+            resolvedTheme === 'dark' ? wsTheme.darkPageBgClass : wsTheme.pageBgClass
+          } text-slate-900 dark:text-slate-100 flex flex-col transition-colors`}
+        >
           <Header
             onNewProject={handleResetToNew}
             onOpenProjectsDrawer={() => setIsDrawerOpen(true)}
             onOpenAuth={() => setIsAuthModalOpen(true)}
-            onOpenSettings={() => setIsSettingsOpen(true)}
+            onOpenSettings={() => setActiveWorkspace('settings')}
+            onNavigateWorkspace={setActiveWorkspace}
             authenticatedUser={authUser}
             activeProjectName={currentProject?.name}
-            theme={theme}
-            onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+            activeIssuesCount={activeIssuesCount}
+            resolvedTheme={resolvedTheme}
+            onToggleTheme={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
           />
+
+          <RedSirenBanner
+            issues={issues}
+            onNavigateWorkspace={setActiveWorkspace}
+            onSelectIssue={(iss) => setSelectedIssue(iss)}
+          />
+
+          {contextualBanner && (
+            <div className="bg-blue-700 text-white px-4 py-2 text-center text-sm font-mono font-semibold tracking-wider">
+              {contextualBanner}
+            </div>
+          )}
+
+          {errorMessage && (
+            <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-4">
+              <ErrorAlert message={errorMessage} onRetry={() => setErrorMessage('')} />
+            </div>
+          )}
 
           <ProjectsDrawer
             isOpen={isDrawerOpen}
@@ -307,73 +464,146 @@ export const App: React.FC = () => {
             onClearLogs={() => setOperationLogs([])}
           />
 
-          <main className="flex-1 flex flex-col justify-start">
-            {viewMode === 'form' && (
-              <ProjectForm onSubmit={handleStartProject} isLoading={isLoadingStage} />
-            )}
+          <div className="flex-1 flex flex-col lg:flex-row">
+            <CommandNavigation
+              activeWorkspace={activeWorkspace}
+              onSelectWorkspace={setActiveWorkspace}
+              issues={issues}
+              hasActiveProject={Boolean(currentProject)}
+            />
 
-            {viewMode === 'pipeline' && currentProject && (
-              <div className="max-w-5xl mx-auto w-full my-8 px-4 sm:px-6">
-                <div className="flex items-center justify-between mb-4">
-                  <div>
-                    <span className="text-xs font-mono text-blue-500 font-semibold uppercase">
-                      ACTIVE MISSION CONTROL
-                    </span>
-                    <h1 className="text-2xl font-bold tracking-tight">
-                      {currentProject.name}
-                    </h1>
-                  </div>
-                  <button
-                    onClick={() => setViewMode('blueprint')}
-                    disabled={!currentProject.blueprint}
-                    className="text-xs font-semibold px-3.5 py-1.5 rounded-lg border border-[var(--rogers-border)] bg-[var(--rogers-surface)] hover:bg-[var(--rogers-surface-elevated)] disabled:opacity-40 transition-colors"
-                  >
-                    View Full Blueprint
-                  </button>
-                </div>
+            <main className="flex-1 min-w-0">
+              {activeWorkspace === 'command' && (
+                <CommandDashboard
+                  currentProject={currentProject}
+                  projects={projects}
+                  issues={issues}
+                  systemHealth={systemHealth}
+                  preferences={appPrefs}
+                  isLoadingStage={isLoadingStage}
+                  onStartProject={handleStartProject}
+                  onSelectProject={handleSelectProject}
+                  onNavigateWorkspace={setActiveWorkspace}
+                  onUpdatePreferences={updateAppPreferences}
+                />
+              )}
 
-                <StageStepper
-                  stages={currentStages}
-                  currentStageName={selectedStageName}
-                  onSelectStage={handleSelectStage}
-                  onRunAll={handleRunAllStages}
+              {activeWorkspace === 'design' && (
+                <DesignWorkspace
+                  project={currentProject}
+                  departmentName={appPrefs.selectedDepartmentNames.architect}
+                  selectedStageName={selectedStageName}
+                  onSelectStage={setSelectedStageName}
+                  onRunStage={handleRunStage}
+                  onApproveStage={handleApproveStage}
+                  onModifyStage={handleModifyStage}
+                  onRunAllStages={handleRunAllStages}
+                  isLoadingStage={isLoadingStage}
                   isRunningAll={isRunningAll}
+                  onNavigateWorkspace={setActiveWorkspace}
                 />
+              )}
 
-                <StageInspector
-                  stage={activeStageData}
-                  onRun={(guidance) => handleRunStage(selectedStageName, guidance)}
-                  onApprove={() => handleApproveStage(selectedStageName)}
-                  onModify={(mods) => handleModifyStage(selectedStageName, mods)}
-                  isLoading={isLoadingStage || isRunningAll}
+              {activeWorkspace === 'development' && (
+                <DevelopmentWorkspace
+                  project={currentProject}
+                  departmentName={appPrefs.selectedDepartmentNames.developer}
+                  systemHealth={systemHealth}
+                  onRefreshProject={async () => {
+                    if (currentProject) {
+                      const fresh = await getProject(currentProject.id);
+                      setCurrentProject(fresh);
+                    }
+                  }}
+                  onNavigateWorkspace={setActiveWorkspace}
                 />
-              </div>
-            )}
+              )}
 
-            {viewMode === 'blueprint' && currentProject && (
-              <BlueprintView
-                project={currentProject}
-                onNewProject={handleResetToNew}
-                onRunStage={handleRunStage}
-                onApproveStage={handleApproveStage}
-                onModifyStage={handleModifyStage}
-                isLoadingStage={isLoadingStage}
-                onRefreshProject={async () => {
-                  if (currentProject) {
-                    const fresh = await getProject(currentProject.id);
-                    setCurrentProject(fresh);
-                  }
-                }}
-              />
-            )}
+              {activeWorkspace === 'testing' && (
+                <TestingWorkspace
+                  project={currentProject}
+                  departmentName={appPrefs.selectedDepartmentNames.tester}
+                  issues={issues}
+                  onRefreshIssues={() => refreshIssues()}
+                  onNavigateWorkspace={setActiveWorkspace}
+                  onSelectIssueForRepair={(iss) => setSelectedIssue(iss)}
+                />
+              )}
 
-            {viewMode === 'error' && (
-              <ErrorAlert message={errorMessage} onRetry={handleResetToNew} />
-            )}
-          </main>
+              {activeWorkspace === 'hulk' && (
+                <HulkSmashWorkspace
+                  project={currentProject}
+                  issues={issues}
+                  selectedIssue={selectedIssue}
+                  onSelectIssue={(iss) => setSelectedIssue(iss)}
+                  onRefreshIssues={() => refreshIssues()}
+                  onRefreshProject={async () => {
+                    if (currentProject) {
+                      const fresh = await getProject(currentProject.id);
+                      setCurrentProject(fresh);
+                    }
+                  }}
+                  onNavigateWorkspace={setActiveWorkspace}
+                />
+              )}
 
-          <footer className="border-t border-[var(--rogers-border)] bg-[var(--rogers-surface)]/80 py-5 text-center text-xs text-[var(--rogers-text-muted)] font-mono">
-            ROGERS STRATEGIC COMMAND PLATFORM • BLUE / RED / WHITE TACTICAL INTERFACE • FREE &amp; OPEN-SOURCE
+              {activeWorkspace === 'live_progress' && (
+                <LiveProgressWorkspace
+                  project={currentProject}
+                  issues={issues}
+                  systemHealth={systemHealth}
+                  onNavigateWorkspace={setActiveWorkspace}
+                  onRefreshProject={async () => {
+                    if (currentProject) {
+                      const fresh = await getProject(currentProject.id);
+                      setCurrentProject(fresh);
+                    }
+                  }}
+                />
+              )}
+
+              {activeWorkspace === 'ai_team' && (
+                <AITeamWorkspace
+                  preferences={appPrefs}
+                  onUpdatePreferences={updateAppPreferences}
+                />
+              )}
+
+              {activeWorkspace === 'archive' && (
+                <ArchiveWorkspace
+                  projects={projects}
+                  currentProjectId={currentProject?.id}
+                  onSelectProject={handleSelectProject}
+                  onDeleteProject={handleDeleteProject}
+                  onNavigateWorkspace={setActiveWorkspace}
+                />
+              )}
+
+              {activeWorkspace === 'settings' && (
+                <SettingsWorkspace
+                  user={authUser}
+                  backendPreferences={authPrefs}
+                  appPreferences={appPrefs}
+                  theme={theme}
+                  onChangeTheme={setTheme}
+                  onUpdateAppPreferences={updateAppPreferences}
+                  onOpenGoogleAuth={() => setIsAuthModalOpen(true)}
+                  onUserUpdated={(u) => setAuthUser(u)}
+                  onPreferencesUpdated={(p) => setAuthPrefs(p)}
+                  onSignedOut={() => {
+                    setAuthUser(null);
+                    setAuthPrefs(null);
+                    setAuthSuccessPayload(null);
+                    setCurrentProject(null);
+                    setActiveWorkspace('command');
+                  }}
+                />
+              )}
+            </main>
+          </div>
+
+          <footer className="border-t border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 py-4 text-center text-xs text-slate-500 dark:text-slate-400 font-mono">
+            ROGERS STRATEGIC ENGINEERING PLATFORM • CAPTAIN AMERICA COMMAND IDENTITY • LIQUID GLASS WORKSTATION
           </footer>
         </div>
       )}
@@ -385,27 +615,6 @@ export const App: React.FC = () => {
           setAuthSuccessPayload(res);
           setAuthUser(res.user || null);
           setAuthPrefs(res.preferences || null);
-          setCurrentProject(null);
-          setViewMode('form');
-        }}
-      />
-
-      <AccountSettingsModal
-        isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-        user={authUser}
-        preferences={authPrefs}
-        theme={theme}
-        onChangeTheme={(next) => setTheme(next)}
-        onOpenGoogleAuth={() => setIsAuthModalOpen(true)}
-        onUserUpdated={(u) => setAuthUser(u)}
-        onPreferencesUpdated={(p) => setAuthPrefs(p)}
-        onSignedOut={() => {
-          setAuthUser(null);
-          setAuthPrefs(null);
-          setAuthSuccessPayload(null);
-          setCurrentProject(null);
-          setViewMode('form');
         }}
       />
     </>

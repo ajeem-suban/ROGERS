@@ -1,0 +1,447 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  Shield,
+  Cpu,
+  Hammer,
+  ShieldAlert,
+  Crosshair,
+  Zap,
+  Play,
+  Square,
+  CheckCircle2,
+  AlertTriangle,
+  Clock,
+  History,
+} from 'lucide-react';
+import {
+  approveAvengersStep,
+  cancelAvengersWorkflow,
+  getAvengersRoster,
+  getAvengersStatus,
+  getProjectEventStreamUrl,
+  runAvengersWorkflow,
+} from '../api/rogers';
+import {
+  AgentExecutionStatus,
+  AvengerId,
+  AvengerIdentitySpec,
+  AvengersTaskType,
+  AvengersWorkflowState,
+  Project,
+} from '../types';
+import { GlassPanel, StatusBadge } from './ui/CommandPrimitives';
+
+interface AvengersCommandCenterProps {
+  project: Project | null;
+}
+
+const DEFAULT_ROSTER: AvengerIdentitySpec[] = [
+  {
+    agent_id: 'steve_rogers',
+    codename: 'Captain America',
+    character_name: 'Steve Rogers',
+    functional_role: 'Central AI Commander & Orchestrator',
+    department_name: 'ROGERS CENTRAL COMMAND',
+    color_identity: ['Red', 'Blue', 'White'],
+    accent_hex: '#1D4ED8',
+    secondary_hex: '#DC2626',
+    legacy_role_key: 'reviewer',
+    responsibilities: [],
+    required_outputs: [],
+  },
+  {
+    agent_id: 'tony_stark',
+    codename: 'Iron Man',
+    character_name: 'Tony Stark',
+    functional_role: 'Software Architect & Systems Designer',
+    department_name: 'STARK SYSTEMS & ARCHITECTURE LAB',
+    color_identity: ['Red'],
+    accent_hex: '#DC2626',
+    secondary_hex: '#F59E0B',
+    legacy_role_key: 'architect',
+    responsibilities: [],
+    required_outputs: [],
+  },
+  {
+    agent_id: 'bruce_banner',
+    codename: 'Hulk',
+    character_name: 'Bruce Banner',
+    functional_role: 'Software Developer & Repair Engineer',
+    department_name: 'BANNER CORE ENGINEERING & HULK REPAIR UNIT',
+    color_identity: ['Green'],
+    accent_hex: '#16A34A',
+    secondary_hex: '#15803D',
+    legacy_role_key: 'developer',
+    responsibilities: [],
+    required_outputs: [],
+  },
+  {
+    agent_id: 'natasha_romanoff',
+    codename: 'Black Widow',
+    character_name: 'Natasha Romanoff',
+    functional_role: 'Software Testing, Security & Quality Assurance',
+    department_name: 'BLACK WIDOW VERIFICATION & RED SIREN UNIT',
+    color_identity: ['Black', 'Orange'],
+    accent_hex: '#EA580C',
+    secondary_hex: '#18181B',
+    legacy_role_key: 'tester',
+    responsibilities: [],
+    required_outputs: [],
+  },
+  {
+    agent_id: 'clint_barton',
+    codename: 'Hawkeye',
+    character_name: 'Clint Barton',
+    functional_role: 'Accuracy, Precision & Evidence Verification',
+    department_name: 'HAWKEYE ACCURACY & PRECISION DIVISION',
+    color_identity: ['Purple', 'Black'],
+    accent_hex: '#7E22CE',
+    secondary_hex: '#18181B',
+    legacy_role_key: 'reviewer',
+    responsibilities: [],
+    required_outputs: [],
+  },
+  {
+    agent_id: 'thor',
+    codename: 'Thor',
+    character_name: 'Thor',
+    functional_role: 'Infrastructure, System Operations & Reliability Engineer',
+    department_name: 'ASGARDIAN INFRASTRUCTURE & RELIABILITY DIVISION',
+    color_identity: ['Asgardian Gold', 'Royal Blue', 'Silver'],
+    accent_hex: '#CA8A04',
+    secondary_hex: '#1D4ED8',
+    legacy_role_key: 'reviewer',
+    responsibilities: [],
+    required_outputs: [],
+  },
+];
+
+const AGENT_ICONS: Record<AvengerId, React.FC<{ className?: string }>> = {
+  steve_rogers: Shield,
+  tony_stark: Cpu,
+  bruce_banner: Hammer,
+  natasha_romanoff: ShieldAlert,
+  clint_barton: Crosshair,
+  thor: Zap,
+};
+
+const ACCENT_BORDER_CLASSES: Record<AvengerId, string> = {
+  steve_rogers: 'border-l-4 border-l-blue-600 dark:border-l-blue-500',
+  tony_stark: 'border-l-4 border-l-red-600 dark:border-l-red-500',
+  bruce_banner: 'border-l-4 border-l-emerald-600 dark:border-l-emerald-500',
+  natasha_romanoff: 'border-l-4 border-l-orange-600 dark:border-l-orange-500',
+  clint_barton: 'border-l-4 border-l-purple-700 dark:border-l-purple-500',
+  thor: 'border-l-4 border-l-amber-500 dark:border-l-amber-400',
+};
+
+function statusTone(status: AgentExecutionStatus): 'blue' | 'green' | 'red' | 'amber' | 'neutral' {
+  switch (status) {
+    case 'COMPLETED':
+      return 'green';
+    case 'RUNNING':
+      return 'blue';
+    case 'FAILED':
+    case 'BLOCKED':
+      return 'red';
+    case 'REQUIRES_APPROVAL':
+      return 'amber';
+    default:
+      return 'neutral';
+  }
+}
+
+export const AvengersCommandCenter: React.FC<AvengersCommandCenterProps> = ({ project }) => {
+  const [roster, setRoster] = useState<AvengerIdentitySpec[]>(DEFAULT_ROSTER);
+  const [workflowState, setWorkflowState] = useState<AvengersWorkflowState | null>(null);
+  const [taskType, setTaskType] = useState<AvengersTaskType>('full_lifecycle');
+  const [isRunning, setIsRunning] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const loadState = useCallback(async () => {
+    if (!project) {
+      setWorkflowState(null);
+      return;
+    }
+    try {
+      const state = await getAvengersStatus(project.id);
+      setWorkflowState(state);
+    } catch {
+      // keep existing state on transient errors
+    }
+  }, [project]);
+
+  useEffect(() => {
+    getAvengersRoster()
+      .then((res) => {
+        if (res.agents?.length === 6) setRoster(res.agents);
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    void loadState();
+  }, [loadState]);
+
+  useEffect(() => {
+    if (!project || typeof EventSource === 'undefined') return;
+    const source = new EventSource(getProjectEventStreamUrl(project.id), { withCredentials: true });
+    source.onmessage = () => {
+      void loadState();
+    };
+    return () => source.close();
+  }, [project, loadState]);
+
+  const handleRun = async () => {
+    if (!project) return;
+    setIsRunning(true);
+    setErrorMsg(null);
+    try {
+      const next = await runAvengersWorkflow(project.id, { task_type: taskType });
+      setWorkflowState(next);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to run Avengers workflow.');
+    } finally {
+      setIsRunning(false);
+    }
+  };
+
+  const handleCancel = async () => {
+    if (!project) return;
+    try {
+      const next = await cancelAvengersWorkflow(project.id);
+      setWorkflowState(next);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to cancel workflow.');
+    }
+  };
+
+  const handleApproval = async (stepId: string, approved: boolean) => {
+    if (!project) return;
+    try {
+      const next = await approveAvengersStep(project.id, { step_id: stepId, approved });
+      setWorkflowState(next);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Approval action failed.');
+    }
+  };
+
+  const steveSpec = roster.find((a) => a.agent_id === 'steve_rogers') || DEFAULT_ROSTER[0];
+  const steveRuntime = workflowState?.agents?.steve_rogers;
+  const specialists = roster.filter((a) => a.agent_id !== 'steve_rogers');
+
+  return (
+    <GlassPanel className="p-5 sm:p-6 space-y-5" data-testid="avengers-command-center">
+      {/* Central Commander Banner: Steve Rogers */}
+      <div
+        className={`rounded-2xl p-4 sm:p-5 bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 ${ACCENT_BORDER_CLASSES.steve_rogers}`}
+      >
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Shield className="w-5 h-5 text-blue-700 dark:text-blue-400" />
+              <span className="text-xs font-mono font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
+                {steveSpec.department_name} // {steveSpec.codename.toUpperCase()}
+              </span>
+              <StatusBadge tone={statusTone(steveRuntime?.status || 'PENDING')}>
+                <span>{steveRuntime?.status || 'PENDING'}</span>
+              </StatusBadge>
+              {workflowState?.final_verdict && (
+                <StatusBadge tone={workflowState.final_verdict === 'APPROVED' ? 'green' : 'red'}>
+                  <span>Verdict: {workflowState.final_verdict}</span>
+                </StatusBadge>
+              )}
+            </div>
+            <h2 className="text-[20px] font-bold text-slate-900 dark:text-slate-100">
+              {steveSpec.character_name} — {steveSpec.functional_role}
+            </h2>
+            <p className="text-[14px] text-slate-600 dark:text-slate-300">
+              {steveRuntime?.last_output?.analysis ||
+                'Central coordinator validating deliverables, dependencies, security gates, and final delivery.'}
+            </p>
+            <div className="text-xs font-mono text-slate-500 dark:text-slate-400">
+              Provider: {steveRuntime?.assigned_provider || 'configured'} /{' '}
+              {steveRuntime?.assigned_model || 'default'}
+              {workflowState?.active_agent && ` • Active Agent: ${workflowState.active_agent}`}
+            </div>
+          </div>
+
+          {project && (
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <select
+                aria-label="Workflow task type"
+                value={taskType}
+                onChange={(e) => setTaskType(e.target.value as AvengersTaskType)}
+                className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm font-medium"
+              >
+                <option value="full_lifecycle">Full 6-Agent Lifecycle</option>
+                <option value="architecture">Architecture Review</option>
+                <option value="feature">Feature Build & Verify</option>
+                <option value="security">Security & Red Siren Audit</option>
+                <option value="calculation">Calculation & Accuracy</option>
+                <option value="documentation">Documentation Change</option>
+                <option value="infrastructure">Infrastructure & Reliability</option>
+                <option value="repair">Hulk Smash Repair</option>
+              </select>
+              <button
+                type="button"
+                disabled={isRunning}
+                onClick={handleRun}
+                className="px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white text-sm font-semibold flex items-center gap-2 transition-colors"
+              >
+                <Play className="w-4 h-4" />
+                <span>{isRunning ? 'Orchestrating...' : 'Assemble Team'}</span>
+              </button>
+              {workflowState?.status === 'RUNNING' && (
+                <button
+                  type="button"
+                  onClick={handleCancel}
+                  className="px-3 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-semibold flex items-center gap-1.5"
+                >
+                  <Square className="w-3.5 h-3.5" />
+                  <span>Cancel</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {errorMsg && (
+        <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/60 border border-red-300 dark:border-red-700 text-red-800 dark:text-red-200 text-sm flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>{errorMsg}</span>
+        </div>
+      )}
+
+      {/* Pending Human Approval Gates */}
+      {workflowState && workflowState.pending_approvals.length > 0 && (
+        <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700 space-y-2">
+          <div className="text-sm font-bold text-amber-900 dark:text-amber-200">
+            Approval Gate Required
+          </div>
+          {workflowState.pending_approvals.map((item, idx) => (
+            <div key={idx} className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-800 dark:text-slate-200">
+              <span>{item.reason || `Approve step ${item.step_id}`}</span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleApproval(String(item.step_id), true)}
+                  className="px-3 py-1 rounded-lg bg-emerald-700 text-white text-xs font-semibold"
+                >
+                  Approve
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleApproval(String(item.step_id), false)}
+                  className="px-3 py-1 rounded-lg bg-red-700 text-white text-xs font-semibold"
+                >
+                  Reject
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Five Specialist Agent Cards (+ Steve above = 6 Avengers) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        {specialists.map((spec) => {
+          const Icon = AGENT_ICONS[spec.agent_id];
+          const rt = workflowState?.agents?.[spec.agent_id];
+          const status = rt?.status || 'PENDING';
+          const skippedReason = workflowState?.skipped_agents?.[spec.agent_id];
+
+          return (
+            <div
+              key={spec.agent_id}
+              data-testid={`agent-card-${spec.agent_id}`}
+              className={`p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-3 ${ACCENT_BORDER_CLASSES[spec.agent_id]}`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <Icon className="w-4 h-4 text-slate-700 dark:text-slate-200 shrink-0" />
+                    <span className="text-[15px] font-bold text-slate-900 dark:text-slate-100 truncate">
+                      {spec.character_name}
+                    </span>
+                    <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                      ({spec.codename})
+                    </span>
+                  </div>
+                  <div className="text-[13px] font-semibold text-slate-800 dark:text-slate-200 mt-0.5">
+                    {spec.functional_role}
+                  </div>
+                  <div className="text-[11px] font-mono uppercase tracking-wide text-slate-500 dark:text-slate-400 truncate">
+                    {spec.department_name}
+                  </div>
+                </div>
+                <StatusBadge tone={statusTone(status)}>
+                  <span>{status}</span>
+                </StatusBadge>
+              </div>
+
+              <div className="text-xs font-mono text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/80 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700">
+                Provider: {rt?.assigned_provider || 'unconfigured'} / {rt?.assigned_model || 'default'}
+              </div>
+
+              {skippedReason ? (
+                <p className="text-xs text-slate-500 dark:text-slate-400 italic">
+                  Skipped: {skippedReason}
+                </p>
+              ) : (
+                <div className="space-y-1.5">
+                  <div className="text-xs text-slate-700 dark:text-slate-300">
+                    <span className="font-semibold">Task:</span>{' '}
+                    {rt?.current_task_title || 'Awaiting assignment from Steve Rogers'}
+                  </div>
+                  {rt?.last_output && (
+                    <div className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 p-2 rounded-lg border border-slate-200 dark:border-slate-700">
+                      {rt.last_output.analysis}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {rt?.errors && rt.errors.length > 0 && (
+                <div className="text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/50 p-2 rounded-lg border border-red-200 dark:border-red-800">
+                  {rt.errors[rt.errors.length - 1]}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Execution History */}
+      {workflowState && workflowState.history.length > 0 && (
+        <div className="pt-2 border-t border-slate-200 dark:border-slate-700 space-y-2">
+          <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-100">
+            <History className="w-4 h-4 text-blue-700 dark:text-blue-400" />
+            <span>Execution History ({workflowState.history.length})</span>
+          </div>
+          <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
+            {workflowState.history.slice(-8).reverse().map((item, idx) => (
+              <div
+                key={`${item.agent_identity}-${idx}`}
+                className="flex items-center justify-between gap-3 text-xs p-2 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  {item.execution_status === 'COMPLETED' ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  ) : (
+                    <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                  )}
+                  <span className="font-mono font-semibold shrink-0">{item.agent_identity}</span>
+                  <span className="truncate">{item.analysis}</span>
+                </div>
+                <span className="font-mono text-slate-500 dark:text-slate-400 shrink-0">
+                  {item.execution_status}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </GlassPanel>
+  );
+};

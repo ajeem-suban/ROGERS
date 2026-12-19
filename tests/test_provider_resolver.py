@@ -204,7 +204,7 @@ def test_empty_decrypted_key_is_rejected(monkeypatch):
 
 
 def test_unsupported_inference_provider_is_rejected(monkeypatch):
-    set_preferences(monkeypatch, "gemini")
+    set_preferences(monkeypatch, "other")
     set_empty_vault(monkeypatch)
 
     with pytest.raises(

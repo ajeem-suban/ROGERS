@@ -31,7 +31,14 @@ import {
   PrivacyDataSummary,
   SupportedProvider,
   UserPreferences,
-  UserProfilePublic
+  UserProfilePublic,
+  AITeamConfig,
+  TeamValidationResult,
+  AICommunicationRecord,
+  MissionEvent,
+  RedSirenIssue,
+  TestRunResponse,
+  RepairIssueResponse
 } from '../types';
 
 const BASE_URL = '/api';
@@ -581,4 +588,130 @@ export async function deleteAccount(deleteOwnedProjects: boolean = true): Promis
   });
   setCsrfToken(null);
   return res;
+}
+
+export async function discoverOllamaModels(): Promise<{
+  available: boolean;
+  base_url: string;
+  models: string[];
+  error?: string;
+}> {
+  return request('/ai/ollama/models');
+}
+
+export async function getAiTeam(): Promise<{ configured: boolean; team: AITeamConfig | null }> {
+  return request('/ai/team');
+}
+
+export async function saveAiTeam(team: AITeamConfig): Promise<{
+  team: AITeamConfig;
+  validation: TeamValidationResult;
+}> {
+  return request('/ai/team', {
+    method: 'PUT',
+    body: JSON.stringify(team),
+  });
+}
+
+export async function validateAiTeam(team: AITeamConfig): Promise<TeamValidationResult> {
+  return request('/ai/team/validate', {
+    method: 'POST',
+    body: JSON.stringify(team),
+  });
+}
+
+export async function verifyAiTeam(team: AITeamConfig): Promise<{
+  team: AITeamConfig;
+  validation: TeamValidationResult;
+}> {
+  return request('/ai/team/verify', {
+    method: 'POST',
+    body: JSON.stringify(team),
+  });
+}
+
+export async function getProjectAiCommunications(projectId: string): Promise<{
+  project_id: string;
+  ai_team_config: AITeamConfig | null;
+  communications: AICommunicationRecord[];
+}> {
+  return request(`/projects/${projectId}/ai/communications`);
+}
+
+export async function setProjectAiTeam(projectId: string, team: AITeamConfig): Promise<{
+  project_id: string;
+  ai_team_config: AITeamConfig;
+  validation: TeamValidationResult;
+}> {
+  return request(`/projects/${projectId}/ai/team`, {
+    method: 'PUT',
+    body: JSON.stringify(team),
+  });
+}
+
+// ─── Real-Time Mission Events & Red Siren API ────────────────────────────────
+
+export function getProjectEventStreamUrl(projectId: string): string {
+  return `${BASE_URL}/projects/${projectId}/events`;
+}
+
+export async function pollProjectEvents(projectId: string, afterSeq: number = 0): Promise<MissionEvent[]> {
+  return request<MissionEvent[]>(`/projects/${projectId}/events/poll?after_seq=${afterSeq}`);
+}
+
+export async function listProjectIssues(projectId: string): Promise<RedSirenIssue[]> {
+  return request<RedSirenIssue[]>(`/projects/${projectId}/issues`);
+}
+
+export async function runProjectTests(projectId: string): Promise<TestRunResponse> {
+  return request<TestRunResponse>(`/projects/${projectId}/test-run`, {
+    method: 'POST',
+  });
+}
+
+export async function repairProjectIssue(projectId: string, issueId: string): Promise<RepairIssueResponse> {
+  return request<RepairIssueResponse>(`/projects/${projectId}/issues/${issueId}/repair`, {
+    method: 'POST',
+  });
+}
+
+// ─── ROGERS 2.0: Avengers Multi-Agent API ────────────────────────────────────
+
+export async function getAvengersRoster(): Promise<{ agents: import('../types').AvengerIdentitySpec[] }> {
+  return request('/avengers/roster');
+}
+
+export async function getAvengersStatus(projectId: string): Promise<import('../types').AvengersWorkflowState> {
+  return request(`/projects/${projectId}/avengers/status`);
+}
+
+export async function runAvengersWorkflow(
+  projectId: string,
+  payload: {
+    task_type?: import('../types').AvengersTaskType;
+    guidance?: string;
+    max_repair_attempts?: number;
+    authorize_elevated_infra?: boolean;
+  } = {}
+): Promise<import('../types').AvengersWorkflowState> {
+  return request(`/projects/${projectId}/avengers/run`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function approveAvengersStep(
+  projectId: string,
+  payload: { step_id: string; approved: boolean; notes?: string; authorize_elevated_infra?: boolean }
+): Promise<import('../types').AvengersWorkflowState> {
+  return request(`/projects/${projectId}/avengers/approve`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function cancelAvengersWorkflow(projectId: string): Promise<import('../types').AvengersWorkflowState> {
+  return request(`/projects/${projectId}/avengers/cancel`, {
+    method: 'POST',
+  });
 }

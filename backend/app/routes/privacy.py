@@ -119,6 +119,8 @@ async def update_preferences(
         prefs.default_ai_provider = payload.default_ai_provider.strip()
     if payload.default_model is not None:
         prefs.default_model = payload.default_model.strip()
+    if payload.ai_team is not None:
+        prefs.ai_team = payload.ai_team
     if payload.acknowledge_privacy_notice:
         prefs.privacy_notice_acknowledged_at = datetime.now(timezone.utc).isoformat()
     saved = PreferencesStore.save(prefs)

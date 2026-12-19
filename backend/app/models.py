@@ -94,6 +94,8 @@ class Project(BaseModel):
     publishing_history: List[PublishingHistoryEntry] = Field(default_factory=list, description="Audit log of Git publishing operations")
     mission_state: Optional[Dict[str, Any]] = Field(default=None, description="Slice 7 autonomous mission execution state")
     deployment_state: Optional[Dict[str, Any]] = Field(default=None, description="Slice 9 deployment state and history")
+    ai_team_config: Optional[Dict[str, Any]] = Field(default=None, description="Per-project AI team and operating mode configuration")
+    ai_communications: List[Dict[str, Any]] = Field(default_factory=list, description="Structured AI-to-AI communication history")
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     updated_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 

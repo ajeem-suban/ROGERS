@@ -2,7 +2,7 @@ import uuid
 from typing import List, Optional
 from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 
 from ..models import (
     Project, 
@@ -17,8 +17,12 @@ from ..implementation.service import (
     TaskImplementationService, 
     PathSecurityError, 
     TaskImplementationError, 
-    restore_snapshot
+    restore_snapshot,
+    run_safe_validation,
+    run_safe_tests,
 )
+from ..events import MissionEventBus, MissionEvent, RedSirenStore, RedSirenIssue
+from ..scaffolder import resolve_project_dir
 from ..delivery.models import DeliveryPackageMetadata, MissionReport
 from ..delivery.service import (
     create_delivery_package, 
@@ -64,6 +68,8 @@ from ..deployment.models import (
     RollbackRequest
 )
 from ..deployment.service import DeploymentService, DeploymentExecutionError
+from ..ai.communication_manager import ROGERSAICommunicationManager
+from ..ai.models import AITeamConfig
 from ..storage import ProjectStorage
 from ..security.audit import log_security_event
 from ..security.dependencies import get_optional_user, verify_optional_csrf
@@ -689,6 +695,274 @@ async def get_deployment_history(project_id: str):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
     state = DeploymentService.get_state(project)
     return state.history
+
+
+@router.get("/{project_id}/ai/communications")
+async def get_project_ai_communications(project_id: str):
+    """Returns structured AI-to-AI communication history for this project."""
+    project = ProjectStorage.get_by_id(project_id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
+    return {
+        "project_id": project.id,
+        "ai_team_config": project.ai_team_config,
+        "communications": project.ai_communications,
+    }
+
+
+@router.put("/{project_id}/ai/team")
+async def set_project_ai_team(project_id: str, payload: AITeamConfig):
+    """Configures and validates the AI team and operating mode for this specific project."""
+    project = ProjectStorage.get_by_id(project_id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
+    validation = ROGERSAICommunicationManager.validate_team_config(payload, require_verified=False)
+    if not validation.valid:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"message": "Invalid AI team configuration.", "errors": validation.errors},
+        )
+    project.ai_team_config = payload.model_dump()
+    ProjectStorage.save(project)
+    return {
+        "project_id": project.id,
+        "ai_team_config": project.ai_team_config,
+        "validation": validation.model_dump(),
+    }
+
+
+@router.get("/{project_id}/events")
+async def stream_project_events(project_id: str, request: Request):
+    """Server-Sent Events stream of real-time mission progress for a project."""
+    project = ProjectStorage.get_by_id(project_id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
+    last_event_id = request.headers.get("last-event-id")
+    return StreamingResponse(
+        MissionEventBus.subscribe(project_id, last_event_id=last_event_id),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.get("/{project_id}/events/poll", response_model=List[MissionEvent])
+async def poll_project_events(project_id: str, after_seq: int = 0):
+    """Polling fallback for mission progress events."""
+    project = ProjectStorage.get_by_id(project_id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
+    return MissionEventBus.get_events(project_id, after_seq=after_seq)
+
+
+@router.get("/{project_id}/issues", response_model=List[RedSirenIssue])
+async def list_project_issues(project_id: str):
+    """Returns all Red Siren bug and vulnerability issues for a project."""
+    project = ProjectStorage.get_by_id(project_id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
+    return RedSirenStore.list_issues(project_id)
+
+
+@router.post("/{project_id}/test-run")
+async def run_project_tests(project_id: str):
+    """Runs static validation and automated pytest suite on the generated project."""
+    project = ProjectStorage.get_by_id(project_id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
+
+    project_dir = resolve_project_dir(project)
+    if not project_dir.is_dir():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Project has not been scaffolded on disk yet. Scaffold the project first.",
+        )
+
+    MissionEventBus.emit(
+        project_id=project.id,
+        event_type="test_started",
+        stage="testing",
+        message="Running static validation and automated test suite...",
+        agent="tester",
+    )
+    validation = run_safe_validation(project_dir)
+    test_result = run_safe_tests(project_dir)
+
+    if validation.status == "failed":
+        MissionEventBus.emit(
+            project_id=project.id,
+            event_type="validation_failed",
+            stage="testing",
+            message=f"Static validation failed: {validation.error or 'Syntax error'}",
+            agent="tester",
+        )
+        RedSirenStore.record_issue(
+            project_id=project.id,
+            title="Static validation failure",
+            description=validation.error or validation.output or "Static compilation failed.",
+            severity="HIGH",
+            affected_component="project_source",
+            detection_source="static_validation",
+        )
+    elif test_result.status in ("failed", "timeout", "error"):
+        MissionEventBus.emit(
+            project_id=project.id,
+            event_type="test_failed",
+            stage="testing",
+            message=f"Test suite failed ({test_result.tests_failed}/{test_result.tests_total} failed).",
+            agent="tester",
+            metadata={"tests_failed": test_result.tests_failed, "tests_total": test_result.tests_total},
+        )
+        RedSirenStore.record_issue(
+            project_id=project.id,
+            title="Automated test suite failure",
+            description=test_result.failure_summary or test_result.stderr or "Test assertions failed.",
+            severity="HIGH",
+            affected_component="test_suite",
+            detection_source="pytest",
+        )
+    elif test_result.status == "passed":
+        MissionEventBus.emit(
+            project_id=project.id,
+            event_type="test_passed",
+            stage="testing",
+            message=f"All tests passed ({test_result.tests_passed}/{test_result.tests_total}).",
+            agent="tester",
+            metadata={"tests_passed": test_result.tests_passed, "tests_total": test_result.tests_total},
+        )
+        # Clear any active pytest/static_validation issues that are now verified passing
+        for issue in RedSirenStore.list_issues(project.id):
+            if issue.status != "RESOLVED" and issue.detection_source in ("pytest", "static_validation"):
+                RedSirenStore.update_issue(
+                    project.id,
+                    issue.id,
+                    status="RESOLVED",
+                    validation_result="passed",
+                    validation_passed=True,
+                )
+                MissionEventBus.emit(
+                    project_id=project.id,
+                    event_type="siren_resolved",
+                    stage="final_validation",
+                    message=f"Red Siren cleared after passing validation: {issue.title}",
+                    agent="tester",
+                    metadata={"issue_id": issue.id},
+                )
+
+    return {
+        "project_id": project.id,
+        "validation": validation.model_dump(),
+        "test_result": test_result.model_dump(),
+        "issues": [i.model_dump() for i in RedSirenStore.list_issues(project.id)],
+    }
+
+
+@router.post("/{project_id}/issues/{issue_id}/repair")
+async def repair_project_issue(project_id: str, issue_id: str):
+    """Triggers HULK SMASH repair workflow for a specific Red Siren issue and validates the fix."""
+    project = ProjectStorage.get_by_id(project_id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
+
+    issues = RedSirenStore.list_issues(project_id)
+    target_issue = next((i for i in issues if i.id == issue_id), None)
+    if not target_issue:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Issue '{issue_id}' not found.")
+
+    RedSirenStore.update_issue(
+        project_id,
+        issue_id,
+        status="UNDER_REPAIR",
+        repair_info="HULK SMASH! Developer repair operation initiated.",
+    )
+    MissionEventBus.emit(
+        project_id=project_id,
+        event_type="siren_repair_started",
+        stage="repair",
+        message=f"HULK SMASH! Repair initiated for '{target_issue.title}'.",
+        agent="repair",
+        metadata={"issue_id": issue_id},
+    )
+
+    task_result = None
+    if target_issue.task_id and project.blueprint:
+        service = TaskImplementationService()
+        try:
+            task_result = await service.implement_task(project, target_issue.task_id)
+        except Exception as exc:
+            RedSirenStore.update_issue(
+                project_id,
+                issue_id,
+                status="DETECTED",
+                repair_info=f"Repair operation failed: {str(exc)}",
+                validation_result="failed",
+                validation_passed=False,
+            )
+            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc))
+
+    # Re-validate on disk
+    RedSirenStore.update_issue(project_id, issue_id, status="VALIDATING")
+    MissionEventBus.emit(
+        project_id=project_id,
+        event_type="siren_validation_started",
+        stage="final_validation",
+        message=f"Validating fix for '{target_issue.title}'...",
+        agent="tester",
+        metadata={"issue_id": issue_id},
+    )
+
+    project_dir = resolve_project_dir(project)
+    validation = run_safe_validation(project_dir) if project_dir.is_dir() else None
+    test_result = run_safe_tests(project_dir) if project_dir.is_dir() else None
+
+    passed = (
+        validation is not None
+        and validation.status == "passed"
+        and test_result is not None
+        and test_result.status in ("passed", "no_tests")
+    )
+
+    if passed:
+        updated = RedSirenStore.update_issue(
+            project_id,
+            issue_id,
+            status="RESOLVED",
+            repair_info="Fix applied and verified by automated validation.",
+            validation_result="passed",
+            validation_passed=True,
+        )
+        MissionEventBus.emit(
+            project_id=project_id,
+            event_type="siren_resolved",
+            stage="final_validation",
+            message=f"Red Siren cleared: '{target_issue.title}' validated and resolved.",
+            agent="tester",
+            metadata={"issue_id": issue_id},
+        )
+    else:
+        summary = (
+            (test_result.failure_summary if test_result else None)
+            or (validation.error if validation else None)
+            or "Validation did not pass."
+        )
+        updated = RedSirenStore.update_issue(
+            project_id,
+            issue_id,
+            status="DETECTED",
+            repair_info=f"Validation failed after repair: {summary}",
+            validation_result="failed",
+            validation_passed=False,
+        )
+
+    return {
+        "issue": updated.model_dump() if updated else None,
+        "validation": validation.model_dump() if validation else None,
+        "test_result": test_result.model_dump() if test_result else None,
+        "task_result": task_result.model_dump() if task_result else None,
+    }
 
 
 

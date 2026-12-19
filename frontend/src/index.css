@@ -3,35 +3,56 @@
 @tailwind utilities;
 
 :root {
-  --rogers-bg: #f1f5f9;
-  --rogers-surface: #ffffff;
-  --rogers-surface-elevated: #e2e8f0;
-  --rogers-border: #cbd5e1;
+  --rogers-bg: #f4f6fa;
+  --rogers-bg-accent: #e9eff7;
+  --rogers-surface: rgba(255, 255, 255, 0.86);
+  --rogers-surface-solid: #ffffff;
+  --rogers-surface-elevated: #eef2f8;
+  --rogers-border: #d5deeb;
   --rogers-text: #0f172a;
   --rogers-text-muted: #475569;
   --rogers-blue: #1d4ed8;
+  --rogers-navy: #172554;
   --rogers-red: #dc2626;
-  --rogers-grid: rgba(29, 78, 216, 0.06);
+  --rogers-green: #15803d;
+  --rogers-grid: rgba(29, 78, 216, 0.045);
+  --rogers-font-scale: 1;
 }
 
 html.dark {
-  --rogers-bg: #050a16;
-  --rogers-surface: #0b1426;
-  --rogers-surface-elevated: #111d36;
-  --rogers-border: #1e293b;
-  --rogers-text: #f8fafc;
+  --rogers-bg: #0b1120;
+  --rogers-bg-accent: #111827;
+  --rogers-surface: rgba(17, 24, 39, 0.84);
+  --rogers-surface-solid: #111827;
+  --rogers-surface-elevated: #1e293b;
+  --rogers-border: rgba(71, 85, 105, 0.55);
+  --rogers-text: #f1f5f9;
   --rogers-text-muted: #94a3b8;
-  --rogers-blue: #2563eb;
-  --rogers-red: #ef4444;
-  --rogers-grid: rgba(59, 130, 246, 0.07);
+  --rogers-blue: #3b82f6;
+  --rogers-navy: #93c5fd;
+  --rogers-red: #f87171;
+  --rogers-green: #34d399;
+  --rogers-grid: rgba(148, 163, 184, 0.055);
 }
 
 @layer base {
+  html {
+    font-size: calc(16px * var(--rogers-font-scale));
+  }
+
   body {
-    background-color: var(--rogers-bg);
+    background: linear-gradient(160deg, var(--rogers-bg) 0%, var(--rogers-bg-accent) 100%);
+    background-attachment: fixed;
     color: var(--rogers-text);
     font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    transition: background-color 0.2s ease, color 0.2s ease;
+    font-size: 1rem;
+    line-height: 1.6;
+    transition: background 0.28s ease, color 0.2s ease;
+  }
+
+  h1, .font-command {
+    font-family: 'Barlow Condensed', 'Plus Jakarta Sans', sans-serif;
+    letter-spacing: 0.015em;
   }
 
   code, pre, .font-mono {
@@ -43,27 +64,116 @@ html.dark {
   background-image:
     linear-gradient(to right, var(--rogers-grid) 1px, transparent 1px),
     linear-gradient(to bottom, var(--rogers-grid) 1px, transparent 1px);
-  background-size: 32px 32px;
+  background-size: 36px 36px;
 }
 
-.tactical-panel {
-  background-color: var(--rogers-surface);
-  border-color: var(--rogers-border);
+/* Light Liquid Glassmorphism Surfaces */
+.glass-panel {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.9), rgba(248, 250, 252, 0.78));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(203, 213, 225, 0.85);
+  box-shadow: 0 10px 30px -10px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.7);
 }
 
-@keyframes tactical-pulse {
+.glass-panel-design {
+  background: linear-gradient(145deg, rgba(255, 254, 252, 0.92), rgba(250, 250, 249, 0.82));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(214, 211, 209, 0.82);
+  box-shadow: 0 10px 30px -10px rgba(28, 25, 23, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+}
+
+.glass-panel-dev {
+  background: linear-gradient(145deg, rgba(244, 249, 255, 0.9), rgba(239, 246, 255, 0.8));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(147, 197, 253, 0.65);
+  box-shadow: 0 10px 30px -10px rgba(29, 78, 216, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+.glass-panel-testing {
+  background: linear-gradient(145deg, rgba(255, 247, 247, 0.92), rgba(254, 242, 242, 0.82));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(252, 165, 165, 0.7);
+  box-shadow: 0 10px 30px -10px rgba(185, 28, 28, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+.glass-panel-hulk {
+  background: linear-gradient(145deg, rgba(242, 253, 245, 0.92), rgba(236, 253, 245, 0.82));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(134, 239, 172, 0.75);
+  box-shadow: 0 10px 30px -10px rgba(21, 128, 61, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+/* Dark Mode Sophisticated Charcoal/Slate Glassmorphism (Zero Neon) */
+html.dark .glass-panel {
+  background: linear-gradient(145deg, rgba(30, 41, 59, 0.78), rgba(15, 23, 42, 0.84));
+  border-color: rgba(71, 85, 105, 0.55);
+  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+html.dark .glass-panel-design {
+  background: linear-gradient(145deg, rgba(38, 42, 51, 0.8), rgba(20, 24, 33, 0.86));
+  border-color: rgba(100, 116, 139, 0.45);
+  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+html.dark .glass-panel-dev {
+  background: linear-gradient(145deg, rgba(23, 37, 68, 0.78), rgba(15, 23, 42, 0.86));
+  border-color: rgba(59, 130, 246, 0.35);
+  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(147, 197, 253, 0.08);
+}
+
+html.dark .glass-panel-testing {
+  background: linear-gradient(145deg, rgba(53, 24, 32, 0.78), rgba(24, 17, 26, 0.86));
+  border-color: rgba(248, 113, 113, 0.35);
+  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(252, 165, 165, 0.06);
+}
+
+html.dark .glass-panel-hulk {
+  background: linear-gradient(145deg, rgba(18, 48, 36, 0.78), rgba(15, 27, 26, 0.86));
+  border-color: rgba(52, 211, 153, 0.35);
+  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(110, 231, 183, 0.06);
+}
+
+.liquid-transition {
+  transition: all 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Restrained Red Siren Blink (never rapid flashing) */
+@keyframes siren-pulse {
   0%, 100% {
     opacity: 1;
-    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.32);
   }
   50% {
-    opacity: 0.72;
-    transform: scale(1.03);
+    opacity: 0.65;
+    box-shadow: 0 0 0 6px rgba(220, 38, 38, 0);
   }
 }
 
-.animate-tactical-pulse {
-  animation: tactical-pulse 2.2s ease-in-out infinite;
+.animate-siren-repair {
+  animation: siren-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes endgame-reveal {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+    letter-spacing: 0.14em;
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    letter-spacing: 0.06em;
+  }
+}
+
+.animate-endgame-reveal {
+  animation: endgame-reveal 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -72,4 +182,64 @@ html.dark {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+html.reduced-motion *,
+html.reduced-motion *::before,
+html.reduced-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+/* Ensure crisp dark-mode contrast inside glass panels across all workspaces */
+html.dark .glass-panel h2,
+html.dark .glass-panel h3,
+html.dark .glass-panel-design h2,
+html.dark .glass-panel-design h3,
+html.dark .glass-panel-dev h2,
+html.dark .glass-panel-dev h3,
+html.dark .glass-panel-testing h2,
+html.dark .glass-panel-testing h3,
+html.dark .glass-panel-hulk h2,
+html.dark .glass-panel-hulk h3 {
+  color: #f1f5f9;
+}
+
+html.dark .glass-panel .text-slate-900,
+html.dark .glass-panel-design .text-slate-900,
+html.dark .glass-panel-dev .text-slate-900,
+html.dark .glass-panel-testing .text-slate-900,
+html.dark .glass-panel-hulk .text-slate-900 {
+  color: #f1f5f9;
+}
+
+html.dark .glass-panel .text-slate-700,
+html.dark .glass-panel .text-slate-600,
+html.dark .glass-panel-design .text-slate-700,
+html.dark .glass-panel-design .text-slate-600,
+html.dark .glass-panel-dev .text-slate-700,
+html.dark .glass-panel-dev .text-slate-600,
+html.dark .glass-panel-testing .text-slate-700,
+html.dark .glass-panel-testing .text-slate-600,
+html.dark .glass-panel-hulk .text-slate-700,
+html.dark .glass-panel-hulk .text-slate-600 {
+  color: #cbd5e1;
+}
+
+html.dark .glass-panel .bg-white,
+html.dark .glass-panel .bg-white\/90,
+html.dark .glass-panel .bg-white\/80,
+html.dark .glass-panel .bg-slate-50,
+html.dark .glass-panel-design .bg-white,
+html.dark .glass-panel-design .bg-stone-50,
+html.dark .glass-panel-dev .bg-white\/90,
+html.dark .glass-panel-dev .bg-white\/80,
+html.dark .glass-panel-testing .bg-white,
+html.dark .glass-panel-hulk .bg-white,
+html.dark .glass-panel-hulk .bg-white\/90,
+html.dark .glass-panel-hulk .bg-white\/80 {
+  background-color: rgba(15, 23, 42, 0.72);
+  border-color: rgba(71, 85, 105, 0.55);
+  color: #e2e8f0;
 }

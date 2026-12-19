@@ -617,6 +617,45 @@ export const TaskImplementationModal: React.FC<TaskImplementationModalProps> = (
                 </div>
               )}
 
+              {/* Reviewer AI Independent Audit */}
+              {result?.review_result && (
+                <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2 text-xs">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center space-x-2 font-mono font-bold text-slate-200">
+                      <ShieldCheck className={`w-4 h-4 ${result.review_result.approved ? 'text-emerald-400' : 'text-amber-400'}`} />
+                      <span>Reviewer AI Audit</span>
+                      {result.review_result.reviewer_provider && (
+                        <span className="text-slate-400 font-normal">
+                          ({result.review_result.reviewer_provider}/{result.review_result.reviewer_model})
+                        </span>
+                      )}
+                    </div>
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                      result.review_result.approved
+                        ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-800'
+                        : 'bg-amber-950/60 text-amber-300 border border-amber-800'
+                    }`}>
+                      {result.review_result.approved ? 'Approved' : 'Changes Requested'}
+                    </span>
+                  </div>
+                  <p className="text-slate-300">{result.review_result.summary}</p>
+                  {result.review_result.findings.length > 0 && (
+                    <div className="space-y-1.5 pt-1">
+                      {result.review_result.findings.map((f, idx) => (
+                        <div key={idx} className="p-2 rounded bg-slate-900/80 border border-slate-800/80 font-mono text-[11px]">
+                          <span className="uppercase font-bold text-amber-400">[{f.severity}]</span>{' '}
+                          {f.file && <span className="text-blue-300">{f.file}: </span>}
+                          <span className="text-slate-300">{f.explanation}</span>
+                          {f.recommendation && (
+                            <div className="text-slate-400 mt-0.5">Fix: {f.recommendation}</div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Snapshot Backup & Rollback Section */}
               {result?.snapshot_id && (
                 <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 flex items-center justify-between text-xs font-mono">

@@ -30,6 +30,8 @@ dist_packages/
 
 # Local project data and generated snapshots
 data/projects.json
+data/sirens/
+data/events/
 generated_projects/*/.rogers/snapshots/
 security-reports/
 

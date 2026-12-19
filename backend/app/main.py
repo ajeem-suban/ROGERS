@@ -15,6 +15,8 @@ from .routes.health import router as health_router
 from .routes.auth import router as auth_router
 from .routes.keys import router as keys_router
 from .routes.privacy import router as privacy_router
+from .routes.ai_team import router as ai_team_router
+from .routes.avengers import router as avengers_router
 from .providers.factory import get_ai_provider
 
 logging.basicConfig(
@@ -143,6 +145,8 @@ def create_app() -> FastAPI:
     application.include_router(auth_router)
     application.include_router(keys_router)
     application.include_router(privacy_router)
+    application.include_router(ai_team_router)
+    application.include_router(avengers_router)
 
     @application.get("/api/health")
     async def health_check():

@@ -2,7 +2,13 @@ import re
 from typing import Any, Dict, List, Optional
 from .base import AIProvider
 from ..models import Blueprint, TechStack, Architecture, DevelopmentTask
-from ..implementation.models import ImplementationProposal, FileOperation, FailureAnalysis
+from ..implementation.models import (
+    ImplementationProposal,
+    FileOperation,
+    FailureAnalysis,
+    ReviewFinding,
+    ReviewResult,
+)
 
 
 class BuiltinProvider(AIProvider):
@@ -691,3 +697,63 @@ def test_{module_name}_execution():
             changes=repair_changes,
             tests=[f"Re-verify {task_title} against automated pytest suite"]
         )
+
+    @property
+    def provider_id(self) -> str:
+        return "builtin-expert"
+
+    @property
+    def model_id(self) -> str:
+        return "builtin-expert"
+
+    async def review_implementation(
+        self,
+        task_title: str,
+        task_description: str,
+        project_context: Dict[str, Any],
+        proposed_changes: List[Dict[str, Any]],
+        relevant_files: Dict[str, str],
+    ) -> ReviewResult:
+        findings: List[ReviewFinding] = []
+        security_ok = True
+        for change in proposed_changes:
+            path = str(change.get("path", ""))
+            content = str(change.get("content", ""))
+            if ".env" in path or ".git" in path or path.endswith((".pem", ".key")):
+                security_ok = False
+                findings.append(ReviewFinding(
+                    severity="critical",
+                    file=path,
+                    explanation="Sensitive path modification attempted.",
+                    recommendation="Remove sensitive file from proposed changes.",
+                ))
+            if "eval(" in content or "exec(" in content or "shell=True" in content:
+                security_ok = False
+                findings.append(ReviewFinding(
+                    severity="high",
+                    file=path,
+                    explanation="Potentially unsafe dynamic execution or shell=True detected.",
+                    recommendation="Replace with safe allowlisted calls without shell=True.",
+                ))
+        return ReviewResult(
+            approved=security_ok and len(proposed_changes) > 0,
+            summary=(
+                "Builtin-expert static review completed (explicit demonstration/fallback provider)."
+                if security_ok
+                else "Builtin-expert static review flagged security findings."
+            ),
+            architecture_compliant=True,
+            security_compliant=security_ok,
+            findings=findings,
+            reviewer_provider="builtin-expert",
+            reviewer_model="builtin-expert",
+        )
+
+    async def check_capability(self) -> Dict[str, Any]:
+        return {
+            "provider_id": "builtin-expert",
+            "model_id": "builtin-expert",
+            "is_local": True,
+            "ok": True,
+            "note": "Explicit builtin demonstration/fallback provider (not a live LLM).",
+        }

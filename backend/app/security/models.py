@@ -46,6 +46,7 @@ class UserPreferences(BaseModel):
     theme: Literal["dark", "light", "system"] = "dark"
     default_ai_provider: str = "builtin-expert"
     default_model: str = "default"
+    ai_team: Optional[Dict[str, Any]] = None
     privacy_notice_acknowledged_at: Optional[str] = None
     updated_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
@@ -54,6 +55,7 @@ class UserPreferencesUpdate(BaseModel):
     theme: Optional[Literal["dark", "light", "system"]] = None
     default_ai_provider: Optional[str] = Field(default=None, max_length=64)
     default_model: Optional[str] = Field(default=None, max_length=128)
+    ai_team: Optional[Dict[str, Any]] = None
     acknowledge_privacy_notice: Optional[bool] = None
 
 
