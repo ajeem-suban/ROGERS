@@ -236,3 +236,48 @@ def test_sanitize_diagnostics_redacts_extended_token_patterns():
     assert "[REDACTED_GITHUB_TOKEN]" in cleaned
     assert "[REDACTED_AWS_KEY]" in cleaned
     assert "[REDACTED_XAI_KEY]" in cleaned
+
+
+def test_sanitize_diagnostics_redacts_cloudflare_credentials_safely():
+    """Redacts Cloudflare API tokens, account IDs, and API URLs without scrubbing ordinary logs."""
+    fake_cfut = "cfut_" + "a1b2c3d4e5f6g7h8i9j0k1l2"
+    fake_cfat = "cfat_" + "z9y8x7w6v5u4t3s2r1q0p9o8"
+    fake_legacy_tok = "cf_fake_opaque_token_0123456789abcdef"
+    fake_legacy_tok_colon = "cf_fake_colon_token_9876543210fedcba"
+    fake_account_id = "0123456789abcdef0123456789abcdef"
+    fake_account_id_colon = "fedcba9876543210fedcba9876543210"
+
+    raw = (
+        f"user_tok={fake_cfut} acct_tok={fake_cfat} "
+        f"CLOUDFLARE_API_TOKEN={fake_legacy_tok} "
+        f"CF_API_TOKEN: {fake_legacy_tok_colon} "
+        f"CLOUDFLARE_ACCOUNT_ID={fake_account_id} "
+        f"CF_ACCOUNT_ID: {fake_account_id_colon} "
+        f"POST https://api.cloudflare.com/client/v4/accounts/{fake_account_id}/ai/run/@cf/meta/llama-3.1-8b-instruct "
+        f"Authorization: Bearer {fake_legacy_tok} "
+        f"status=500 message='ordinary log value 1234567890' model=@cf/meta/llama-3.1-8b-instruct"
+    )
+    cleaned = sanitize_diagnostics(raw)
+
+    for secret in (
+        fake_cfut,
+        fake_cfat,
+        fake_legacy_tok,
+        fake_legacy_tok_colon,
+        fake_account_id,
+        fake_account_id_colon,
+    ):
+        assert secret not in cleaned
+
+    assert "user_tok=[REDACTED_CLOUDFLARE_TOKEN]" in cleaned
+    assert "acct_tok=[REDACTED_CLOUDFLARE_TOKEN]" in cleaned
+    assert "CLOUDFLARE_API_TOKEN=[REDACTED_CLOUDFLARE_TOKEN]" in cleaned
+    assert "CF_API_TOKEN: [REDACTED_CLOUDFLARE_TOKEN]" in cleaned
+    assert "CLOUDFLARE_ACCOUNT_ID=[REDACTED_CLOUDFLARE_ACCOUNT_ID]" in cleaned
+    assert "CF_ACCOUNT_ID: [REDACTED_CLOUDFLARE_ACCOUNT_ID]" in cleaned
+    assert "https://api.cloudflare.com/client/v4/accounts/[REDACTED_CLOUDFLARE_ACCOUNT_ID]/ai/run/@cf/meta/llama-3.1-8b-instruct" in cleaned
+    assert "Authorization: Bearer [REDACTED_TOKEN]" in cleaned
+    # Ordinary log values must remain intact
+    assert "status=500" in cleaned
+    assert "ordinary log value 1234567890" in cleaned
+    assert "@cf/meta/llama-3.1-8b-instruct" in cleaned

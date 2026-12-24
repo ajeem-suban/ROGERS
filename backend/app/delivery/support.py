@@ -36,8 +36,12 @@ _SECRET_SCRUB_PATTERNS = [
     (re.compile(r"(github_pat_[A-Za-z0-9_]{20,})"), "[REDACTED_GITHUB_TOKEN]"),
     (re.compile(r"(AKIA[0-9A-Z]{16})"), "[REDACTED_AWS_KEY]"),
     (re.compile(r"(xai-[A-Za-z0-9\-_]{16,})"), "[REDACTED_XAI_KEY]"),
+    (re.compile(r"(cf[ua]t_[A-Za-z0-9_\-]{20,})"), "[REDACTED_CLOUDFLARE_TOKEN]"),
+    (re.compile(r"((?:CLOUDFLARE_API_TOKEN|CF_API_TOKEN)\s*[=:]\s*)([^\s,;\"']+)", re.IGNORECASE), r"\1[REDACTED_CLOUDFLARE_TOKEN]"),
+    (re.compile(r"((?:CLOUDFLARE_ACCOUNT_ID|CF_ACCOUNT_ID)\s*[=:]\s*)([A-Za-z0-9_\-]{8,128})", re.IGNORECASE), r"\1[REDACTED_CLOUDFLARE_ACCOUNT_ID]"),
+    (re.compile(r"(api\.cloudflare\.com/client/v4/accounts/)([A-Za-z0-9_\-]{8,128})", re.IGNORECASE), r"\1[REDACTED_CLOUDFLARE_ACCOUNT_ID]"),
     (re.compile(r"(Bearer\s+[A-Za-z0-9\._\-]{12,})", re.IGNORECASE), "Bearer [REDACTED_TOKEN]"),
-    (re.compile(r"((?:password|secret|token|api_key)\s*[=:]\s*)([^\s,;\"']+)", re.IGNORECASE), r"\1[REDACTED]"),
+    (re.compile(r"((?:password|secret|token|api_key)\s*[=:]\s*)(?!\[REDACTED)([^\s,;\"']+)", re.IGNORECASE), r"\1[REDACTED]"),
 ]
 
 
