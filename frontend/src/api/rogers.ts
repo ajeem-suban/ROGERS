@@ -715,3 +715,47 @@ export async function cancelAvengersWorkflow(projectId: string): Promise<import(
     method: 'POST',
   });
 }
+
+// ─── ROGERS 2.0: Delivery Guide, Versions & Post-Delivery Bug Support ────────
+
+export async function getProjectInstallGuide(
+  projectId: string,
+  version?: string
+): Promise<{ project_id: string; project_name: string; version: string; steps: Array<Record<string, any>> }> {
+  const qs = version ? `?version=${encodeURIComponent(version)}` : '';
+  return request(`/projects/${projectId}/delivery/install-guide${qs}`);
+}
+
+export async function listDeliveryVersions(
+  projectId: string
+): Promise<{ project_id: string; versions: Array<Record<string, any>> }> {
+  return request(`/projects/${projectId}/delivery/versions`);
+}
+
+export async function listBugReports(
+  projectId: string
+): Promise<{ project_id: string; bug_reports: Array<Record<string, any>> }> {
+  return request(`/projects/${projectId}/support/bugs`);
+}
+
+export async function submitBugReport(
+  projectId: string,
+  payload: {
+    version?: string;
+    category: string;
+    description: string;
+    error_message?: string;
+    logs?: string;
+    os_info?: string;
+    runtime_versions?: string;
+    failed_step?: string;
+    command_executed?: string;
+    reproduction_steps?: string;
+    auto_repair?: boolean;
+  }
+): Promise<Record<string, any>> {
+  return request(`/projects/${projectId}/support/bugs`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}

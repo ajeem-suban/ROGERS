@@ -65,8 +65,9 @@ class MockAvengersProvider(AIProvider):
         project_context: Dict[str, Any],
         relevant_files: Dict[str, str],
     ) -> ImplementationProposal:
+        synthetic_leaked_key = "sk-" + "1234567890" * 3
         code = (
-            'API_KEY = "sk-12345678901234567890123456"\n'
+            f'API_KEY = "{synthetic_leaked_key}"\n'
             if self.write_secret
             else "def add(a: int, b: int) -> int:\n    return a + b\n"
         )
@@ -107,10 +108,11 @@ class MockAvengersProvider(AIProvider):
         attempt: int,
     ) -> ImplementationProposal:
         self.repair_called += 1
+        synthetic_leaked_key = "sk-" + "1234567890" * 3
         code = (
             "def add(a: int, b: int) -> int:\n    return a + b\n"
             if self.fix_secret_on_repair
-            else 'API_KEY = "sk-12345678901234567890123456"\n'
+            else f'API_KEY = "{synthetic_leaked_key}"\n'
         )
         return ImplementationProposal(
             summary=f"Repair attempt {attempt} applied.",

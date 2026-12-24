@@ -19,7 +19,7 @@ class Architecture(BaseModel):
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 from .implementation.models import TaskImplementationResult
-from .delivery.models import DeliveryPackageMetadata
+from .delivery.models import DeliveryPackageMetadata, DeliveryVersionRecord
 from .git.models import PublishingHistoryEntry
 
 
@@ -91,6 +91,8 @@ class Project(BaseModel):
     description="Cached original AI-generated blueprint used across stages"
 )
     package_metadata: Optional[DeliveryPackageMetadata] = Field(default=None, description="Latest delivery package metadata")
+    package_versions: List[DeliveryVersionRecord] = Field(default_factory=list, description="Versioned delivery archive history")
+    bug_reports: List[Dict[str, Any]] = Field(default_factory=list, description="Post-delivery bug reports and triage records")
     publishing_history: List[PublishingHistoryEntry] = Field(default_factory=list, description="Audit log of Git publishing operations")
     mission_state: Optional[Dict[str, Any]] = Field(default=None, description="Slice 7 autonomous mission execution state")
     deployment_state: Optional[Dict[str, Any]] = Field(default=None, description="Slice 9 deployment state and history")

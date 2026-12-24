@@ -154,6 +154,10 @@ def get_user_ai_provider(user_id: Optional[str]) -> AIProvider:
     Anonymous projects retain the existing environment-based provider behavior.
     Decrypted credentials are passed directly to the provider and never stored
     in environment variables or shared global state.
+
+    If the user's preferred provider is the builtin-expert fallback but the user
+    has vault-configured credentials, those credentials are used instead to
+    prevent silent fallback to BuiltinProvider.
     """
     if not user_id:
         return get_ai_provider()
@@ -162,6 +166,37 @@ def get_user_ai_provider(user_id: Optional[str]) -> AIProvider:
     provider_id = preferences.default_ai_provider.strip().lower()
     requested_model = preferences.default_model.strip()
 
+    # If the user has explicitly set a non-builtin provider in preferences, use it
+    if provider_id and provider_id != "builtin-expert" and provider_id in CLOUD_INFERENCE_PROVIDERS:
+        return resolve_provider(
+            provider_id=provider_id,
+            model=requested_model,
+            user_id=user_id,
+            allow_env_fallback=False,
+        )
+
+    # Preferred provider is builtin-expert or unknown; check if the user has
+    # any vault-configured credentials and use the first one found.
+    credentials = VaultService.list_credentials(user_id)
+    if credentials:
+        # Use the most recently added credential
+        selected = credentials[0]
+        try:
+            stored_provider, api_key, account_id = VaultService.decrypt_credential_details(user_id, selected.id)
+        except Exception as exc:
+            raise ProviderConfigurationError(
+                f"Could not securely retrieve the saved credential for provider '{selected.provider}'."
+            ) from exc
+
+        if stored_provider in CLOUD_INFERENCE_PROVIDERS:
+            return resolve_provider(
+                provider_id=stored_provider,
+                model=requested_model or selected.model,
+                user_id=user_id,
+                allow_env_fallback=False,
+            )
+
+    # Fall back to the original behaviour: resolve from preferences or env vars
     return resolve_provider(
         provider_id=provider_id,
         model=requested_model,

@@ -108,13 +108,15 @@ def test_hybrid_mode_requires_local_and_cloud_and_three_distinct():
 
 
 def test_secret_redaction_and_sanitized_subprocess_env(monkeypatch, tmp_path):
+    fake_openai_key = "sk-" + "secret" + "12345678901234567890"
+    fake_groq_key = "gsk_" + "abcdef" + "12345678901234"
     monkeypatch.setenv("ROGERS_MASTER_KEY", "super-secret-master-key")
-    monkeypatch.setenv("OPENAI_API_KEY", "sk-secret12345678901234567890")
+    monkeypatch.setenv("OPENAI_API_KEY", fake_openai_key)
     env = _build_sanitized_subprocess_env(tmp_path)
     assert "ROGERS_MASTER_KEY" not in env
     assert "OPENAI_API_KEY" not in env
 
-    redacted = redact_secrets("token=sk-secret12345678901234567890 and gsk_abcdef12345678901234")
+    redacted = redact_secrets(f"token={fake_openai_key} and {fake_groq_key}")
     assert "sk-secret" not in redacted
     assert "gsk_abcdef" not in redacted
     assert "[REDACTED_SECRET]" in redacted
@@ -277,4 +279,8 @@ async def test_full_ai_to_ai_review_and_repair_workflow(monkeypatch, tmp_path):
     assert result.review_result is not None
     assert result.review_result.approved is True
     assert len(result.repair_attempts) == 1
+    first_repair = result.repair_attempts[0]
+    assert first_repair.validation.status == "passed"
+    assert first_repair.test_result.exit_code == 0
+    assert first_repair.test_result.status == "passed"
     assert len(proj.ai_communications) >= 6

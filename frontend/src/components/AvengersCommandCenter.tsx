@@ -12,6 +12,9 @@ import {
   AlertTriangle,
   Clock,
   History,
+  Volume2,
+  VolumeX,
+  Sparkles,
 } from 'lucide-react';
 import {
   approveAvengersStep,
@@ -29,6 +32,7 @@ import {
   AvengersWorkflowState,
   Project,
 } from '../types';
+import { AVENGERS_CHARACTER_THEMES } from '../design/tokens';
 import { GlassPanel, StatusBadge } from './ui/CommandPrimitives';
 
 interface AvengersCommandCenterProps {
@@ -125,15 +129,6 @@ const AGENT_ICONS: Record<AvengerId, React.FC<{ className?: string }>> = {
   thor: Zap,
 };
 
-const ACCENT_BORDER_CLASSES: Record<AvengerId, string> = {
-  steve_rogers: 'border-l-4 border-l-blue-600 dark:border-l-blue-500',
-  tony_stark: 'border-l-4 border-l-red-600 dark:border-l-red-500',
-  bruce_banner: 'border-l-4 border-l-emerald-600 dark:border-l-emerald-500',
-  natasha_romanoff: 'border-l-4 border-l-orange-600 dark:border-l-orange-500',
-  clint_barton: 'border-l-4 border-l-purple-700 dark:border-l-purple-500',
-  thor: 'border-l-4 border-l-amber-500 dark:border-l-amber-400',
-};
-
 function statusTone(status: AgentExecutionStatus): 'blue' | 'green' | 'red' | 'amber' | 'neutral' {
   switch (status) {
     case 'COMPLETED':
@@ -150,12 +145,43 @@ function statusTone(status: AgentExecutionStatus): 'blue' | 'green' | 'red' | 'a
   }
 }
 
+function playOriginalAssembleChime(): void {
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const notes = [392.0, 523.25, 659.25]; // Original G4-C5-E5 tactical triad
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.06, ctx.currentTime + idx * 0.09);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.09 + 0.25);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + idx * 0.09);
+      osc.stop(ctx.currentTime + idx * 0.09 + 0.26);
+    });
+  } catch {
+    // ignore audio context restrictions in headless/restricted browsers
+  }
+}
+
 export const AvengersCommandCenter: React.FC<AvengersCommandCenterProps> = ({ project }) => {
   const [roster, setRoster] = useState<AvengerIdentitySpec[]>(DEFAULT_ROSTER);
   const [workflowState, setWorkflowState] = useState<AvengersWorkflowState | null>(null);
   const [taskType, setTaskType] = useState<AvengersTaskType>('full_lifecycle');
   const [isRunning, setIsRunning] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [assembleBanner, setAssembleBanner] = useState<string | null>(null);
+  const [soundEnabled, setSoundEnabled] = useState(false);
+  const [animationsEnabled, setAnimationsEnabled] = useState(() => {
+    if (typeof window !== 'undefined' && window.matchMedia) {
+      return !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    }
+    return true;
+  });
 
   const loadState = useCallback(async () => {
     if (!project) {
@@ -192,9 +218,21 @@ export const AvengersCommandCenter: React.FC<AvengersCommandCenterProps> = ({ pr
   }, [project, loadState]);
 
   const handleRun = async () => {
-    if (!project) return;
+    if (!project || isRunning) return;
     setIsRunning(true);
     setErrorMsg(null);
+    const missionKey = `rogers_assembled_${project.id}_${taskType}`;
+    const alreadyAssembled = typeof sessionStorage !== 'undefined' && sessionStorage.getItem(missionKey);
+    if (!alreadyAssembled) {
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.setItem(missionKey, '1');
+      }
+      setAssembleBanner('AVENGERS, ASSEMBLE! — Steve Rogers: Initializing six-agent engineering sequence.');
+      if (soundEnabled) {
+        playOriginalAssembleChime();
+      }
+      setTimeout(() => setAssembleBanner(null), 4000);
+    }
     try {
       const next = await runAvengersWorkflow(project.id, { task_type: taskType });
       setWorkflowState(next);
@@ -226,6 +264,7 @@ export const AvengersCommandCenter: React.FC<AvengersCommandCenterProps> = ({ pr
   };
 
   const steveSpec = roster.find((a) => a.agent_id === 'steve_rogers') || DEFAULT_ROSTER[0];
+  const steveTheme = AVENGERS_CHARACTER_THEMES.steve_rogers;
   const steveRuntime = workflowState?.agents?.steve_rogers;
   const specialists = roster.filter((a) => a.agent_id !== 'steve_rogers');
 
@@ -233,13 +272,13 @@ export const AvengersCommandCenter: React.FC<AvengersCommandCenterProps> = ({ pr
     <GlassPanel className="p-5 sm:p-6 space-y-5" data-testid="avengers-command-center">
       {/* Central Commander Banner: Steve Rogers */}
       <div
-        className={`rounded-2xl p-4 sm:p-5 bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 ${ACCENT_BORDER_CLASSES.steve_rogers}`}
+        className={`rounded-2xl p-4 sm:p-5 bg-slate-50/95 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 liquid-transition ${steveTheme.borderAccentClass} ${steveTheme.ambientClass}`}
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <Shield className="w-5 h-5 text-blue-700 dark:text-blue-400" />
-              <span className="text-xs font-mono font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
+              <Shield className={`w-5 h-5 ${steveTheme.iconClass}`} />
+              <span className={`text-xs font-mono font-bold uppercase tracking-wider ${steveTheme.eyebrowClass}`}>
                 {steveSpec.department_name} // {steveSpec.codename.toUpperCase()}
               </span>
               <StatusBadge tone={statusTone(steveRuntime?.status || 'PENDING')}>
@@ -251,7 +290,7 @@ export const AvengersCommandCenter: React.FC<AvengersCommandCenterProps> = ({ pr
                 </StatusBadge>
               )}
             </div>
-            <h2 className="text-[20px] font-bold text-slate-900 dark:text-slate-100">
+            <h2 className="text-[22px] font-command font-bold tracking-wide text-slate-900 dark:text-slate-100">
               {steveSpec.character_name} — {steveSpec.functional_role}
             </h2>
             <p className="text-[14px] text-slate-600 dark:text-slate-300">
@@ -284,6 +323,24 @@ export const AvengersCommandCenter: React.FC<AvengersCommandCenterProps> = ({ pr
               </select>
               <button
                 type="button"
+                aria-label={animationsEnabled ? 'Disable activation animation' : 'Enable activation animation'}
+                onClick={() => setAnimationsEnabled((v) => !v)}
+                className="p-2 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"
+                title={animationsEnabled ? 'Animations On' : 'Animations Off'}
+              >
+                <Sparkles className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                aria-label={soundEnabled ? 'Mute activation sound' : 'Enable activation sound'}
+                onClick={() => setSoundEnabled((v) => !v)}
+                className="p-2 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"
+                title={soundEnabled ? 'Sound On' : 'Sound Off'}
+              >
+                {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+              </button>
+              <button
+                type="button"
                 disabled={isRunning}
                 onClick={handleRun}
                 className="px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white text-sm font-semibold flex items-center gap-2 transition-colors"
@@ -305,6 +362,19 @@ export const AvengersCommandCenter: React.FC<AvengersCommandCenterProps> = ({ pr
           )}
         </div>
       </div>
+
+      {assembleBanner && (
+        <div
+          role="status"
+          data-testid="avengers-assemble-banner"
+          className={`p-3.5 rounded-xl bg-blue-50 dark:bg-blue-950/70 border border-blue-300 dark:border-blue-700 text-blue-900 dark:text-blue-100 text-sm font-bold flex items-center gap-2 ${
+            animationsEnabled ? 'transition-all duration-300' : ''
+          }`}
+        >
+          <Shield className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
+          <span>{assembleBanner}</span>
+        </div>
+      )}
 
       {errorMsg && (
         <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/60 border border-red-300 dark:border-red-700 text-red-800 dark:text-red-200 text-sm flex items-center gap-2">
@@ -350,32 +420,63 @@ export const AvengersCommandCenter: React.FC<AvengersCommandCenterProps> = ({ pr
           const rt = workflowState?.agents?.[spec.agent_id];
           const status = rt?.status || 'PENDING';
           const skippedReason = workflowState?.skipped_agents?.[spec.agent_id];
+          const isHulkSmashActive =
+            spec.agent_id === 'bruce_banner' &&
+            workflowState?.status !== 'COMPLETED' &&
+            (workflowState?.steps?.some(
+              (s) => s.agent_id === 'bruce_banner' && s.phase === 'hulk_smash_repair' && s.status === 'RUNNING'
+            ) ||
+              (rt?.status === 'RUNNING' && (rt?.current_task_title || '').toLowerCase().includes('hulk smash')) ||
+              (rt?.last_output?.evidence?.mode === 'HULK_SMASH_REPAIR' && workflowState?.status === 'RUNNING'));
+
+          const isRedSirenBlocked =
+            spec.agent_id === 'natasha_romanoff' &&
+            (status === 'BLOCKED' || Boolean(rt?.last_output?.evidence?.red_siren_triggered));
+
+          const themeToken = isHulkSmashActive
+            ? AVENGERS_CHARACTER_THEMES.hulk_smash
+            : AVENGERS_CHARACTER_THEMES[spec.agent_id];
+
+          const cardThemeClass = isHulkSmashActive
+            ? `bg-red-50/90 dark:bg-red-950/60 border-red-300 dark:border-red-700 ${themeToken.borderAccentClass} ${themeToken.ambientClass}`
+            : `bg-white/95 dark:bg-slate-900/90 border-slate-200 dark:border-slate-700 ${themeToken.borderAccentClass} ${themeToken.ambientClass}`;
 
           return (
             <div
               key={spec.agent_id}
               data-testid={`agent-card-${spec.agent_id}`}
-              className={`p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-3 ${ACCENT_BORDER_CLASSES[spec.agent_id]}`}
+              data-hulk-smash={isHulkSmashActive ? 'active' : 'normal'}
+              className={`p-4 rounded-xl border space-y-3 liquid-transition ${cardThemeClass}`}
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <Icon className="w-4 h-4 text-slate-700 dark:text-slate-200 shrink-0" />
-                    <span className="text-[15px] font-bold text-slate-900 dark:text-slate-100 truncate">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Icon className={`w-4 h-4 shrink-0 ${themeToken.iconClass}`} />
+                    <span className="text-[16px] font-command font-bold tracking-wide text-slate-900 dark:text-slate-100 truncate">
                       {spec.character_name}
                     </span>
-                    <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                    <span className="text-xs font-mono text-slate-600 dark:text-slate-300">
                       ({spec.codename})
                     </span>
+                    {isHulkSmashActive && (
+                      <span className="px-2 py-0.5 rounded bg-red-700 text-white text-xs font-mono font-bold uppercase animate-siren-repair">
+                        HULK SMASH MODE
+                      </span>
+                    )}
+                    {isRedSirenBlocked && (
+                      <span className="px-2 py-0.5 rounded bg-red-700 text-white text-xs font-mono font-bold uppercase animate-siren-repair">
+                        RED SIREN BLOCK
+                      </span>
+                    )}
                   </div>
-                  <div className="text-[13px] font-semibold text-slate-800 dark:text-slate-200 mt-0.5">
+                  <div className="text-[14px] font-semibold text-slate-800 dark:text-slate-200 mt-0.5">
                     {spec.functional_role}
                   </div>
-                  <div className="text-[11px] font-mono uppercase tracking-wide text-slate-500 dark:text-slate-400 truncate">
+                  <div className={`text-xs font-mono uppercase tracking-wide break-words ${themeToken.eyebrowClass}`}>
                     {spec.department_name}
                   </div>
                 </div>
-                <StatusBadge tone={statusTone(status)}>
+                <StatusBadge tone={statusTone(status)} pulse={isHulkSmashActive || isRedSirenBlocked}>
                   <span>{status}</span>
                 </StatusBadge>
               </div>

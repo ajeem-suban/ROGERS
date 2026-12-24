@@ -138,4 +138,31 @@ describe('AvengersCommandCenter & Dark Mode Readability', () => {
     expect(container.innerHTML).toContain('dark:bg-slate-900');
     expect(container.innerHTML).toContain('dark:text-slate-100');
   });
+
+  it('transitions Bruce Banner card to Red Hulk Smash Mode during active repair and triggers Assemble once', async () => {
+    vi.mocked(api.getAvengersStatus).mockResolvedValueOnce({
+      ...mockWorkflowState,
+      status: 'RUNNING',
+      steps: [
+        {
+          step_id: 's_hulk',
+          agent_id: 'bruce_banner',
+          task_id: 't1',
+          phase: 'hulk_smash_repair',
+          status: 'RUNNING',
+        },
+      ],
+    } as any);
+
+    render(<AvengersCommandCenter project={mockProject as any} />);
+    const bruceCard = await screen.findByTestId('agent-card-bruce_banner');
+    await waitFor(() => {
+      expect(bruceCard).toHaveAttribute('data-hulk-smash', 'active');
+    });
+    expect(screen.getByText('HULK SMASH MODE')).toBeInTheDocument();
+
+    sessionStorage.clear();
+    fireEvent.click(screen.getByRole('button', { name: /Assemble Team/i }));
+    expect(await screen.findByTestId('avengers-assemble-banner')).toHaveTextContent(/AVENGERS, ASSEMBLE!/i);
+  });
 });

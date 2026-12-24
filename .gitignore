@@ -45,3 +45,6 @@ frontend/.env.*
 
 # User-specific generated projects
 /generated_projects/users/
+
+# Backend runtime data
+/backend/data/

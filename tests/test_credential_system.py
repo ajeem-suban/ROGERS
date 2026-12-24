@@ -220,7 +220,8 @@ def test_provider_registry_and_frontend_contract_sync():
         assert cap.timeout_seconds > 0
         assert cap.verification_method in ("GET", "POST", "NONE")
 
-    types_ts = Path("D:/ROGERS/frontend/src/types.ts").read_text(encoding="utf-8")
+    repo_root = Path(__file__).resolve().parents[1]
+    types_ts = (repo_root / "frontend" / "src" / "types.ts").read_text(encoding="utf-8")
     m = re.search(r"export type SupportedProvider =([^;]+);", types_ts, re.S)
     assert m is not None
     fe_providers = set(re.findall(r"'([a-z]+)'", m.group(1)))

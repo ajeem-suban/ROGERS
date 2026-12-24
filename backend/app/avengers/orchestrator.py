@@ -47,6 +47,21 @@ class SteveRogersOrchestrator:
     manages repair loops without infinite retries, and enforces approval gates.
     """
 
+    _active_cancellations: Dict[str, asyncio.Event] = {}
+    _active_workflows: Dict[str, str] = {}
+
+    @classmethod
+    def is_cancelled(cls, project_id: str) -> bool:
+        ev = cls._active_cancellations.get(project_id)
+        if ev is not None and ev.is_set():
+            return True
+        latest = ProjectStorage.get_by_id(project_id)
+        if latest and latest.mission_state:
+            raw = latest.mission_state.get("avengers_v2")
+            if isinstance(raw, dict) and raw.get("cancelled"):
+                return True
+        return False
+
     def __init__(self, override_provider: Optional[AIProvider] = None):
         self.override_provider = override_provider
         self.tony = TonyStarkAgent(override_provider=override_provider)
@@ -163,6 +178,17 @@ class SteveRogersOrchestrator:
             metadata=metadata or {},
         )
 
+    def _abort_if_cancelled(self, project: Project, state: AvengersWorkflowState) -> bool:
+        if state.cancelled or self.is_cancelled(project.id):
+            state.cancelled = True
+            state.status = "BLOCKED"
+            state.active_agent = None
+            state.error_message = "Workflow cancelled by user."
+            state.agents["steve_rogers"].status = "BLOCKED"
+            self._save_state(project, state)
+            return True
+        return False
+
     async def _run_specialist(
         self,
         project: Project,
@@ -172,7 +198,8 @@ class SteveRogersOrchestrator:
         phase: str,
         **kwargs: Any,
     ) -> AgentTaskOutput:
-        if state.cancelled:
+        if state.cancelled or self.is_cancelled(project.id):
+            state.cancelled = True
             return AgentTaskOutput(
                 agent_identity=agent_id,
                 task_id=task_input.task_id,
@@ -258,11 +285,26 @@ class SteveRogersOrchestrator:
         return output
 
     async def run_workflow(self, project: Project, request: AvengersRunRequest) -> AvengersWorkflowState:
-        """Executes the dependency-aware Avengers engineering lifecycle coordinated by Steve Rogers."""
+        """Executes the dependency-aware six-agent Avengers lifecycle coordinated by Steve Rogers."""
         PermissionChecker.assert_allowed("steve_rogers", "orchestrate")
         PermissionChecker.assert_allowed("steve_rogers", "assign_tasks")
 
+        cancel_event = asyncio.Event()
+        self._active_cancellations[project.id] = cancel_event
         state = self.get_state(project)
+        self._active_workflows[project.id] = state.workflow_id
+        try:
+            return await self._execute_workflow(project, state, request)
+        finally:
+            self._active_cancellations.pop(project.id, None)
+            self._active_workflows.pop(project.id, None)
+
+    async def _execute_workflow(
+        self,
+        project: Project,
+        state: AvengersWorkflowState,
+        request: AvengersRunRequest,
+    ) -> AvengersWorkflowState:
         state.status = "RUNNING"
         state.cancelled = False
         state.task_type = request.task_type
@@ -305,6 +347,8 @@ class SteveRogersOrchestrator:
 
         # Tony Stark: Architecture & Blueprint (if selected)
         if "tony_stark" in selected:
+            if self._abort_if_cancelled(project, state):
+                return state
             tony_out = await self._run_specialist(
                 project,
                 state,
@@ -332,6 +376,8 @@ class SteveRogersOrchestrator:
 
         # Bruce Banner: Development (if selected and not pure repair)
         if "bruce_banner" in selected and request.task_type != "repair":
+            if self._abort_if_cancelled(project, state):
+                return state
             bruce_out = await self._run_specialist(
                 project,
                 state,
@@ -360,6 +406,8 @@ class SteveRogersOrchestrator:
         clint_out: Optional[AgentTaskOutput] = None
 
         while True:
+            if self._abort_if_cancelled(project, state):
+                return state
             if "natasha_romanoff" in selected:
                 natasha_out = await self._run_specialist(
                     project,
@@ -506,7 +554,12 @@ class SteveRogersOrchestrator:
 
     @classmethod
     def cancel_workflow(cls, project: Project) -> AvengersWorkflowState:
+        ev = cls._active_cancellations.get(project.id)
+        if ev is not None:
+            ev.set()
         state = cls.get_state(project)
+        if state.cancelled and state.status == "BLOCKED":
+            return state
         state.cancelled = True
         state.status = "BLOCKED"
         state.error_message = "Workflow cancelled by user."

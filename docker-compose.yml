@@ -17,8 +17,10 @@ services:
     volumes:
       - rogers_data:/app/data
       - rogers_generated:/app/generated_projects
+      - rogers_dist:/app/dist_packages
     restart: unless-stopped
 
 volumes:
   rogers_data:
   rogers_generated:
+  rogers_dist:

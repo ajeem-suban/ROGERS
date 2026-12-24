@@ -41,21 +41,21 @@ export const CommandNavigation: React.FC<CommandNavigationProps> = ({
       id: 'command',
       label: 'Command Center',
       icon: LayoutDashboard,
-      accent: 'text-blue-700',
+      accent: 'text-blue-700 dark:text-blue-400',
       activeClass: 'bg-blue-700 text-white shadow-sm',
     },
     {
       id: 'design',
       label: 'Design & Architecture',
       icon: Compass,
-      accent: 'text-slate-700',
-      activeClass: 'bg-slate-800 text-white shadow-sm',
+      accent: 'text-red-700 dark:text-red-400',
+      activeClass: 'bg-slate-800 dark:bg-slate-700 text-white shadow-sm',
     },
     {
       id: 'development',
       label: 'Development',
       icon: Code2,
-      accent: 'text-blue-700',
+      accent: 'text-blue-700 dark:text-blue-400',
       activeClass: 'bg-blue-700 text-white shadow-sm',
     },
     {
@@ -63,7 +63,7 @@ export const CommandNavigation: React.FC<CommandNavigationProps> = ({
       label: 'Testing',
       icon: ShieldAlert,
       badge: activeIssuesCount > 0 ? String(activeIssuesCount) : undefined,
-      accent: 'text-red-700',
+      accent: 'text-orange-700 dark:text-orange-400',
       activeClass: 'bg-red-700 text-white shadow-sm',
     },
     {
@@ -71,36 +71,36 @@ export const CommandNavigation: React.FC<CommandNavigationProps> = ({
       label: 'Hulk Smash Mode',
       icon: Hammer,
       badge: activeIssuesCount > 0 ? 'FIX' : undefined,
-      accent: 'text-emerald-700',
+      accent: 'text-emerald-700 dark:text-emerald-400',
       activeClass: 'bg-emerald-700 text-white shadow-sm',
     },
     {
       id: 'live_progress',
       label: 'Live Mission Progress',
       icon: Activity,
-      accent: 'text-blue-800',
+      accent: 'text-purple-700 dark:text-purple-400',
       activeClass: 'bg-blue-800 text-white shadow-sm',
     },
     {
       id: 'ai_team',
       label: 'AI Team',
       icon: Users,
-      accent: 'text-blue-700',
+      accent: 'text-blue-700 dark:text-blue-400',
       activeClass: 'bg-blue-700 text-white shadow-sm',
     },
     {
       id: 'archive',
       label: 'Mission Archive',
       icon: FolderArchive,
-      accent: 'text-slate-700',
-      activeClass: 'bg-slate-800 text-white shadow-sm',
+      accent: 'text-slate-700 dark:text-slate-300',
+      activeClass: 'bg-slate-800 dark:bg-slate-700 text-white shadow-sm',
     },
     {
       id: 'settings',
       label: 'Settings',
       icon: Settings,
-      accent: 'text-slate-700',
-      activeClass: 'bg-slate-800 text-white shadow-sm',
+      accent: 'text-slate-700 dark:text-slate-300',
+      activeClass: 'bg-slate-800 dark:bg-slate-700 text-white shadow-sm',
     },
   ];
 
@@ -141,8 +141,8 @@ export const CommandNavigation: React.FC<CommandNavigationProps> = ({
                       isActive
                         ? 'bg-white/20 text-white'
                         : item.id === 'hulk'
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : 'bg-red-100 text-red-800'
+                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-200'
+                        : 'bg-red-100 text-red-800 dark:bg-red-950/70 dark:text-red-200'
                     }`}
                   >
                     {item.badge}
@@ -154,8 +154,8 @@ export const CommandNavigation: React.FC<CommandNavigationProps> = ({
         </nav>
 
         {activeIssuesCount > 0 && (
-          <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 flex items-center gap-2">
-            <Siren className="w-4 h-4 text-red-600 shrink-0 animate-siren-repair" />
+          <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800 text-xs text-red-800 dark:text-red-200 flex items-center gap-2">
+            <Siren className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 animate-siren-repair" />
             <span className="font-medium">
               {activeIssuesCount} active {activeIssuesCount === 1 ? 'alert' : 'alerts'} awaiting validation
             </span>

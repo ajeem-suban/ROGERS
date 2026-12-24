@@ -229,9 +229,9 @@ export const AITeamConfigPanel: React.FC = () => {
         <div>
           <span className="font-semibold">Local Ollama: </span>
           {ollamaStatus?.available ? (
-            <span className="text-emerald-400">Connected ({ollamaModels.length} models installed)</span>
+            <span className="text-emerald-700 dark:text-emerald-400 font-medium">Connected ({ollamaModels.length} models installed)</span>
           ) : (
-            <span className="text-amber-400">{ollamaStatus?.error || 'Not detected'}</span>
+            <span className="text-amber-800 dark:text-amber-300 font-medium">{ollamaStatus?.error || 'Not detected'}</span>
           )}
         </div>
         <button
@@ -392,7 +392,7 @@ export const AITeamConfigPanel: React.FC = () => {
           type="button"
           onClick={handleVerifyCapabilities}
           disabled={busy}
-          className="px-3.5 py-2 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 border border-emerald-500/30 text-xs font-semibold disabled:opacity-50"
+          className="px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white border border-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 dark:border-emerald-500 text-xs font-semibold disabled:opacity-50"
         >
           Verify Live Capabilities
         </button>

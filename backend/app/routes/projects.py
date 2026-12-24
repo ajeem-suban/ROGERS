@@ -338,19 +338,26 @@ async def package_project(project_id: str):
 
 
 @router.get("/{project_id}/package/download")
-async def download_package(project_id: str):
+async def download_package(project_id: str, version: Optional[str] = None):
     project = ProjectStorage.get_by_id(project_id)
     if not project:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
 
-    if not project.package_metadata or not project.package_metadata.package_path:
+    selected_meta = project.package_metadata
+    if version:
+        matched = next((v.package_metadata for v in project.package_versions if v.version == version), None)
+        if not matched:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Version '{version}' not found.")
+        selected_meta = matched
+
+    if not selected_meta or not selected_meta.package_path:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, 
             detail="No delivery package exists for this project. Please generate a package first."
         )
 
     dist_root = (Path(__file__).resolve().parent.parent.parent.parent / "dist_packages").resolve()
-    pkg_path = Path(project.package_metadata.package_path).resolve()
+    pkg_path = Path(selected_meta.package_path).resolve()
     if not pkg_path.is_relative_to(dist_root):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -364,9 +371,30 @@ async def download_package(project_id: str):
 
     return FileResponse(
         path=str(pkg_path),
-        filename=project.package_metadata.package_filename,
+        filename=selected_meta.package_filename,
         media_type="application/zip"
     )
+
+
+@router.get("/{project_id}/delivery/install-guide")
+async def get_project_install_guide(project_id: str, version: Optional[str] = None):
+    """Returns the manifest-derived 7-step installation guide for a delivered project."""
+    from ..delivery.install_guide import build_installation_guide
+
+    project = ProjectStorage.get_by_id(project_id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
+    resolved_ver = version or (project.package_metadata.version if project.package_metadata else "v1.0.0")
+    return build_installation_guide(project, version=resolved_ver)
+
+
+@router.get("/{project_id}/delivery/versions")
+async def list_delivery_versions(project_id: str):
+    """Returns versioned delivery history for the project."""
+    project = ProjectStorage.get_by_id(project_id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
+    return {"project_id": project.id, "versions": [v.model_dump() for v in project.package_versions]}
 
 
 @router.get("/{project_id}/mission-report", response_model=MissionReport)

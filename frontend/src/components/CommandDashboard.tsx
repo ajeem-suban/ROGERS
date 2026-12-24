@@ -23,6 +23,7 @@ import { Project, RedSirenIssue, WorkspaceId } from '../types';
 import { GlassPanel, StatusBadge, WorkspaceHeader } from './ui/CommandPrimitives';
 import { ProjectForm } from './ProjectForm';
 import { AvengersCommandCenter } from './AvengersCommandCenter';
+import { PostDeliverySupportPanel } from './PostDeliverySupportPanel';
 
 interface CommandDashboardProps {
   currentProject: Project | null;
@@ -149,6 +150,9 @@ export const CommandDashboard: React.FC<CommandDashboardProps> = ({
 
       {/* ROGERS 2.0 Avengers Command Center */}
       <AvengersCommandCenter project={currentProject} />
+
+      {/* ROGERS 2.0 Project Delivery, Setup Guide & Post-Delivery Support */}
+      {currentProject && <PostDeliverySupportPanel project={currentProject} />}
 
       {/* Military Command Lifecycle Bar */}
       {currentProject && (

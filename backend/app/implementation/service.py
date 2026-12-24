@@ -154,8 +154,8 @@ def run_safe_validation(project_dir: Path) -> ValidationResult:
             output="Project directory verified."
         )
 
-    # Allowlisted safe command: compileall verifies Python syntax and bytecode compilation
-    cmd = [sys.executable, "-m", "compileall", "-q", str(backend_dir)]
+    # Allowlisted safe command: compileall -f forces recompilation even if repaired within 1s with identical byte size
+    cmd = [sys.executable, "-m", "compileall", "-q", "-f", str(backend_dir)]
     try:
         result = subprocess.run(
             cmd,
@@ -215,7 +215,7 @@ def run_safe_tests(project_dir: Path, timeout: float = 30.0) -> TestResult:
     backend_dir = resolved_root / "backend"
     work_dir = backend_dir if backend_dir.exists() else resolved_root
 
-    cmd = [sys.executable, "-m", "pytest", "-v", "--tb=short"]
+    cmd = [sys.executable, "-m", "pytest", "-v", "--tb=short", "-p", "no:cacheprovider"]
 
     start_time = datetime.now()
     try:

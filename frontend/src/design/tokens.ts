@@ -254,3 +254,87 @@ export const DEFAULT_APP_PREFERENCES: RogersAppPreferences = {
     tester: 'Black Widow Verification & Red Siren Unit',
   },
 };
+
+export interface CharacterThemeToken {
+  id: 'steve_rogers' | 'tony_stark' | 'bruce_banner' | 'hulk_smash' | 'natasha_romanoff' | 'clint_barton' | 'thor';
+  name: string;
+  codename: string;
+  ambientClass: string;
+  borderAccentClass: string;
+  eyebrowClass: string;
+  badgeClass: string;
+  iconClass: string;
+}
+
+export const AVENGERS_CHARACTER_THEMES: Record<CharacterThemeToken['id'], CharacterThemeToken> = {
+  steve_rogers: {
+    id: 'steve_rogers',
+    name: 'Steve Rogers',
+    codename: 'Captain America',
+    ambientClass: 'avenger-ambient-steve',
+    borderAccentClass: 'border-l-4 border-l-blue-700 dark:border-l-blue-500',
+    eyebrowClass: 'text-blue-800 dark:text-blue-300',
+    badgeClass: 'bg-blue-50 text-blue-900 border-blue-200 dark:bg-blue-950/70 dark:text-blue-200 dark:border-blue-800',
+    iconClass: 'text-blue-700 dark:text-blue-400',
+  },
+  tony_stark: {
+    id: 'tony_stark',
+    name: 'Tony Stark',
+    codename: 'Iron Man',
+    ambientClass: 'avenger-ambient-tony',
+    borderAccentClass: 'border-l-4 border-l-red-600 dark:border-l-red-500',
+    eyebrowClass: 'text-red-800 dark:text-red-300',
+    badgeClass: 'bg-red-50 text-red-900 border-red-200 dark:bg-red-950/60 dark:text-red-200 dark:border-red-800',
+    iconClass: 'text-red-700 dark:text-red-400',
+  },
+  bruce_banner: {
+    id: 'bruce_banner',
+    name: 'Bruce Banner',
+    codename: 'Hulk',
+    ambientClass: 'avenger-ambient-bruce',
+    borderAccentClass: 'border-l-4 border-l-emerald-700 dark:border-l-emerald-500',
+    eyebrowClass: 'text-emerald-800 dark:text-emerald-300',
+    badgeClass: 'bg-emerald-50 text-emerald-900 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-800',
+    iconClass: 'text-emerald-700 dark:text-emerald-400',
+  },
+  hulk_smash: {
+    id: 'hulk_smash',
+    name: 'Bruce Banner',
+    codename: 'Hulk Smash Mode',
+    ambientClass: 'avenger-ambient-hulk-smash',
+    borderAccentClass: 'border-l-4 border-l-red-700 dark:border-l-red-500',
+    eyebrowClass: 'text-red-800 dark:text-red-300',
+    badgeClass: 'bg-red-100 text-red-900 border-red-300 dark:bg-red-950/80 dark:text-red-200 dark:border-red-700',
+    iconClass: 'text-red-700 dark:text-red-400',
+  },
+  natasha_romanoff: {
+    id: 'natasha_romanoff',
+    name: 'Natasha Romanoff',
+    codename: 'Black Widow',
+    ambientClass: 'avenger-ambient-natasha',
+    borderAccentClass: 'border-l-4 border-l-orange-600 dark:border-l-orange-500',
+    eyebrowClass: 'text-orange-800 dark:text-orange-300',
+    badgeClass: 'bg-orange-50 text-orange-900 border-orange-200 dark:bg-orange-950/60 dark:text-orange-200 dark:border-orange-800',
+    iconClass: 'text-orange-700 dark:text-orange-400',
+  },
+  clint_barton: {
+    id: 'clint_barton',
+    name: 'Clint Barton',
+    codename: 'Hawkeye',
+    ambientClass: 'avenger-ambient-clint',
+    borderAccentClass: 'border-l-4 border-l-purple-700 dark:border-l-purple-500',
+    eyebrowClass: 'text-purple-800 dark:text-purple-300',
+    badgeClass: 'bg-purple-50 text-purple-900 border-purple-200 dark:bg-purple-950/60 dark:text-purple-200 dark:border-purple-800',
+    iconClass: 'text-purple-700 dark:text-purple-400',
+  },
+  thor: {
+    id: 'thor',
+    name: 'Thor',
+    codename: 'Thor',
+    ambientClass: 'avenger-ambient-thor',
+    borderAccentClass: 'border-l-4 border-l-amber-600 dark:border-l-amber-400',
+    eyebrowClass: 'text-amber-800 dark:text-amber-300',
+    badgeClass: 'bg-amber-50 text-amber-900 border-amber-200 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-800',
+    iconClass: 'text-amber-700 dark:text-amber-400',
+  },
+};
