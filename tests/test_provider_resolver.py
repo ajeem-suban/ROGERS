@@ -35,6 +35,7 @@ def test_anonymous_user_uses_environment_factory(monkeypatch):
 
 def test_builtin_provider_selection(monkeypatch):
     set_preferences(monkeypatch, "builtin-expert")
+    set_empty_vault(monkeypatch)
     provider = resolver.get_user_ai_provider("user-a")
 
     assert isinstance(provider, resolver.BuiltinProvider)
