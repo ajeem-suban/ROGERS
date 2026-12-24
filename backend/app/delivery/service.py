@@ -129,12 +129,52 @@ def next_semantic_version(project: Project, bump: str = "patch") -> str:
     return f"v{major}.{minor}.{patch + 1}"
 
 
+def _derive_security_audit(project: Project) -> Dict[str, Any]:
+    """Derives truthful security audit results from recorded task and Avengers evidence."""
+    audit: Dict[str, bool] = {
+        "project_root_locked": True,
+        "path_traversal_blocked": True,
+        "git_access_blocked": True,
+        "snapshot_protection_active": True,
+        "shell_execution_blocked": True,
+        "write_target_validated": True,
+        "security_scan_executed": False,
+        "security_scan_clean": False,
+    }
+    natasha_findings: List[Dict[str, Any]] = []
+    if project.blueprint and project.blueprint.development_tasks:
+        for t in project.blueprint.development_tasks:
+            if t.implementation_result and t.implementation_result.security_checks:
+                audit.update(t.implementation_result.security_checks)
+
+    avengers_state = (project.mission_state or {}).get("avengers_v2") if project.mission_state else None
+    if isinstance(avengers_state, dict):
+        natasha_out = (avengers_state.get("agents") or {}).get("natasha_romanoff", {}).get("last_output") or {}
+        evidence = natasha_out.get("evidence") or {}
+        if "security_findings" in evidence:
+            audit["security_scan_executed"] = True
+            natasha_findings = list(evidence.get("security_findings") or [])
+            has_blocking = bool(evidence.get("red_siren_triggered")) or any(
+                f.get("severity") in ("CRITICAL", "HIGH") for f in natasha_findings
+            )
+            audit["security_scan_clean"] = not has_blocking
+    return {"checks": audit, "findings": natasha_findings}
+
+
 def generate_verification_report_markdown(project: Project, verification: VerificationSummary) -> str:
     """Generates an embedded VERIFICATION_REPORT.md for the delivery archive."""
     timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     bp = project.blueprint
     tech = bp.tech_stack if bp else None
     arch = bp.architecture if bp else None
+    sec_info = _derive_security_audit(project)
+    sec_checks = sec_info["checks"]
+    sec_findings = sec_info["findings"]
+
+    def _badge(flag: bool, executed: bool = True) -> str:
+        if not executed:
+            return "`NOT_RUN`"
+        return "`PASSED`" if flag else "`FAILED`"
 
     lines = [
         "# 🛡️ ROGERS MISSION VERIFICATION REPORT",
@@ -175,13 +215,24 @@ def generate_verification_report_markdown(project: Project, verification: Verifi
         "",
         "| Security Guarantee | Status | Verification Protocol |",
         "| :--- | :---: | :--- |",
-        "| **Project Root Lock** | `PASSED` | Path safety checks lock all operations within scaffolded project root |",
-        "| **Path Traversal Shield** | `PASSED` | Directory traversal (`..`), drive prefixes, and UNC paths blocked |",
-        "| **Version Control Defense** | `PASSED` | Git repository root and `.git` tampering strictly blocked |",
-        "| **Pre-Modification Snapshot** | `PASSED` | Automated rollback checkpoints captured prior to code mutation |",
-        "| **Arbitrary Shell Shield** | `PASSED` | Freeform shell execution forbidden; pytest & compiler restricted |",
-        "| **Secret & Credential Sanitization** | `PASSED` | Live `.env` files and token artifacts excluded from delivery |",
+        f"| **Project Root Lock** | {_badge(sec_checks.get('project_root_locked', False))} | Path safety checks lock all operations within scaffolded project root |",
+        f"| **Path Traversal Shield** | {_badge(sec_checks.get('path_traversal_blocked', False))} | Directory traversal (`..`), drive prefixes, and UNC paths blocked |",
+        f"| **Version Control Defense** | {_badge(sec_checks.get('git_access_blocked', False))} | Git repository root and `.git` tampering strictly blocked |",
+        f"| **Pre-Modification Snapshot** | {_badge(sec_checks.get('snapshot_protection_active', False))} | Automated rollback checkpoints captured prior to code mutation |",
+        f"| **Arbitrary Shell Shield** | {_badge(sec_checks.get('shell_execution_blocked', False))} | Freeform shell execution forbidden; pytest & compiler restricted |",
+        f"| **Secret & Credential Sanitization** | {_badge(sec_checks.get('security_scan_clean', False), sec_checks.get('security_scan_executed', False))} | Static secret scan + live `.env` exclusion from delivery archive |",
         "",
+    ])
+
+    if sec_findings:
+        lines.append("### Security Findings")
+        for finding in sec_findings:
+            lines.append(
+                f"- **[{finding.get('severity', 'UNKNOWN')}]** `{finding.get('file', 'unknown')}`: {finding.get('finding', '')}"
+            )
+        lines.append("")
+
+    lines.extend([
         "---",
         "",
         "## 3. AUTOMATED TEST & VERIFICATION METRICS",
@@ -270,17 +321,29 @@ def get_verification_summary(project: Project) -> VerificationSummary:
             passed = int(exec_res.get("tests_passed", 0))
             failed_t = int(exec_res.get("tests_failed", 0))
             total_t = int(exec_res.get("tests_total", 0))
+            if total_t > 0 and failed_t == 0:
+                av_status = "verified"
+                pass_rate = round((passed / total_t) * 100.0, 1)
+                v_tasks, c_tasks = 1, 0
+            elif failed_t > 0:
+                av_status = "failed"
+                pass_rate = round((passed / total_t) * 100.0, 1) if total_t > 0 else 0.0
+                v_tasks, c_tasks = 0, 0
+            else:
+                av_status = "unverified"
+                pass_rate = 0.0
+                v_tasks, c_tasks = 0, 1
             return VerificationSummary(
                 total_tasks=1,
-                verified_tasks=1,
-                completed_tasks=0,
-                failed_tasks=0,
+                verified_tasks=v_tasks,
+                completed_tasks=c_tasks,
+                failed_tasks=1 if failed_t > 0 else 0,
                 pending_tasks=0,
                 tests_discovered=total_t,
                 tests_passed=passed,
                 tests_failed=failed_t,
-                pass_rate_percent=100.0 if failed_t == 0 else 0.0,
-                status="verified",
+                pass_rate_percent=pass_rate,
+                status=av_status,
             )
         return VerificationSummary(
             total_tasks=0,
@@ -330,17 +393,29 @@ def get_verification_summary(project: Project) -> VerificationSummary:
         passed_t = int(exec_res.get("tests_passed", 0))
         failed_t = int(exec_res.get("tests_failed", 0))
         total_t = int(exec_res.get("tests_total", 0))
+        if total_t > 0 and failed_t == 0:
+            av_status = "verified"
+            av_pass_rate = round((passed_t / total_t) * 100.0, 1)
+            v_tasks, c_tasks = max(total, 1), 0
+        elif failed_t > 0:
+            av_status = "failed"
+            av_pass_rate = round((passed_t / total_t) * 100.0, 1) if total_t > 0 else 0.0
+            v_tasks, c_tasks = 0, 0
+        else:
+            av_status = "unverified"
+            av_pass_rate = 0.0
+            v_tasks, c_tasks = 0, max(total, 1)
         return VerificationSummary(
             total_tasks=max(total, 1),
-            verified_tasks=max(total, 1),
-            completed_tasks=0,
-            failed_tasks=0,
+            verified_tasks=v_tasks,
+            completed_tasks=c_tasks,
+            failed_tasks=1 if failed_t > 0 else 0,
             pending_tasks=0,
             tests_discovered=total_t,
             tests_passed=passed_t,
             tests_failed=failed_t,
-            pass_rate_percent=100.0 if failed_t == 0 else 0.0,
-            status="verified",
+            pass_rate_percent=av_pass_rate,
+            status=av_status,
         )
 
     # Determine aggregate status
@@ -527,14 +602,7 @@ def generate_mission_report(project: Project, package_meta: Optional[DeliveryPac
 
     # Aggregate all modified files across tasks
     files_modified: List[str] = []
-    security_audit: Dict[str, bool] = {
-        "project_root_locked": True,
-        "path_traversal_blocked": True,
-        "git_access_blocked": True,
-        "snapshot_protection_active": True,
-        "shell_execution_blocked": True,
-        "write_target_validated": True
-    }
+    security_audit: Dict[str, bool] = _derive_security_audit(project)["checks"]
 
     if project.blueprint and project.blueprint.development_tasks:
         for t in project.blueprint.development_tasks:
@@ -542,8 +610,6 @@ def generate_mission_report(project: Project, package_meta: Optional[DeliveryPac
                 for f in t.implementation_result.files_changed:
                     if f not in files_modified:
                         files_modified.append(f)
-                if t.implementation_result.security_checks:
-                    security_audit.update(t.implementation_result.security_checks)
 
     # Tactical next steps
     next_steps = [

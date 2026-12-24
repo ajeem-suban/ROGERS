@@ -424,7 +424,7 @@ class ClintBartonAgent(BaseAvengerAgent):
         for req in requirements:
             keywords = [w.lower() for w in re.findall(r"[A-Za-z0-9_]{4,}", req)]
             matched = [kw for kw in keywords[:6] if kw in all_file_text]
-            covered = len(matched) > 0 or bool(relevant_files)
+            covered = len(matched) > 0
             traceability.append({"requirement": req, "matched_keywords": matched, "covered": covered})
             if not covered:
                 missing_requirements.append(req)
@@ -547,7 +547,7 @@ class ThorAgent(BaseAvengerAgent):
             ],
             evidence={
                 "department": "ASGARDIAN INFRASTRUCTURE & RELIABILITY DIVISION",
-                "backend_health": "healthy" if project_exists or True else "degraded",
+                "backend_health": "healthy" if project_exists else "degraded",
                 "frontend_dist_available": frontend_built,
                 "ai_provider_available": ai_available,
                 "resource_utilization": {

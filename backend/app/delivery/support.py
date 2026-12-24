@@ -31,6 +31,11 @@ _SECRET_SCRUB_PATTERNS = [
     (re.compile(r"(AIza[0-9A-Za-z\-_]{20,})"), "[REDACTED_GOOGLE_KEY]"),
     (re.compile(r"(sk-[A-Za-z0-9\-_]{16,})"), "[REDACTED_API_KEY]"),
     (re.compile(r"(gsk_[A-Za-z0-9\-_]{16,})"), "[REDACTED_GROQ_KEY]"),
+    (re.compile(r"(hf_[A-Za-z0-9]{16,})"), "[REDACTED_HF_TOKEN]"),
+    (re.compile(r"(ghp_[A-Za-z0-9]{20,})"), "[REDACTED_GITHUB_TOKEN]"),
+    (re.compile(r"(github_pat_[A-Za-z0-9_]{20,})"), "[REDACTED_GITHUB_TOKEN]"),
+    (re.compile(r"(AKIA[0-9A-Z]{16})"), "[REDACTED_AWS_KEY]"),
+    (re.compile(r"(xai-[A-Za-z0-9\-_]{16,})"), "[REDACTED_XAI_KEY]"),
     (re.compile(r"(Bearer\s+[A-Za-z0-9\._\-]{12,})", re.IGNORECASE), "Bearer [REDACTED_TOKEN]"),
     (re.compile(r"((?:password|secret|token|api_key)\s*[=:]\s*)([^\s,;\"']+)", re.IGNORECASE), r"\1[REDACTED]"),
 ]
@@ -61,27 +66,16 @@ class BugReportRequest(BaseModel):
 
 
 def triage_bug_specialists(category: BugCategory) -> tuple[List[AgentId], str]:
-    """Steve Rogers classifies the bug and assigns only the required specialists."""
+    """Steve Rogers classifies the bug and assigns the exact specialists that will run."""
     if category in ("dependency", "installation"):
-        return (
-            ["steve_rogers", "tony_stark", "natasha_romanoff", "clint_barton"],
-            "architecture",
-        )
-    if category in ("configuration", "startup", "performance", "deployment"):
-        return (
-            ["steve_rogers", "thor", "natasha_romanoff", "clint_barton"],
-            "infrastructure",
-        )
-    if category == "security":
-        return (
-            ["steve_rogers", "natasha_romanoff", "bruce_banner", "clint_barton"],
-            "repair",
-        )
-    # functional_bug / runtime
-    return (
-        ["steve_rogers", "natasha_romanoff", "bruce_banner", "clint_barton"],
-        "repair",
-    )
+        task_type = "full_lifecycle"
+    elif category in ("configuration", "startup", "performance", "deployment"):
+        task_type = "infrastructure"
+    else:
+        # security / functional_bug / runtime
+        task_type = "repair"
+    selected, _ = SteveRogersOrchestrator.plan_agents_for_task(task_type)
+    return selected, task_type
 
 
 async def handle_post_delivery_bug(

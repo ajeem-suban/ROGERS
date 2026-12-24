@@ -69,7 +69,7 @@ class MockAvengersProvider(AIProvider):
         code = (
             f'API_KEY = "{synthetic_leaked_key}"\n'
             if self.write_secret
-            else "def add(a: int, b: int) -> int:\n    return a + b\n"
+            else "# Health endpoint and sum calculation\ndef health() -> str:\n    return 'ok'\n\ndef add(a: int, b: int) -> int:\n    \"\"\"Calculate sum.\"\"\"\n    return a + b\n"
         )
         return ImplementationProposal(
             summary="Implemented math service and unit test.",

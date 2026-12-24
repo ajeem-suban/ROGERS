@@ -34,7 +34,12 @@ export const DeliveryPanel: React.FC<DeliveryPanelProps> = ({
   const completedCount = tasks.filter(t => t.status === 'completed').length;
   const failedCount = tasks.filter(t => t.status === 'failed').length;
 
-  const canPackage = failedCount === 0 && (verifiedCount > 0 || completedCount > 0);
+  const avengersState = (project.mission_state as Record<string, any> | undefined)?.avengers_v2;
+  const avengersApproved =
+    avengersState?.status === 'COMPLETED' && avengersState?.final_verdict === 'APPROVED';
+
+  const canPackage =
+    failedCount === 0 && (verifiedCount > 0 || completedCount > 0 || avengersApproved);
   const packageMeta: DeliveryPackageMetadata | null | undefined = project.package_metadata;
 
   const handleInitiatePackaging = async () => {
@@ -105,7 +110,9 @@ export const DeliveryPanel: React.FC<DeliveryPanelProps> = ({
                 {failedCount > 0
                   ? 'Rogers packaging engine is blocked by defense policy. Resolve all failed development tasks before creating a delivery package.'
                   : canPackage
-                  ? `All defense checks cleared. ${verifiedCount} task(s) verified by automated tests. Project is cleared for secure artifact generation.`
+                  ? avengersApproved && verifiedCount === 0
+                    ? 'Avengers v2 workflow completed and approved by Steve Rogers. Project is cleared for secure artifact generation.'
+                    : `All defense checks cleared. ${verifiedCount} task(s) verified by automated tests. Project is cleared for secure artifact generation.`
                   : 'At least one development task must be implemented and verified before Rogers can generate a production delivery package.'}
               </p>
             </div>

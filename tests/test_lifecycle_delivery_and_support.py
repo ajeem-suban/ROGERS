@@ -52,7 +52,11 @@ class LifecycleProvider(AIProvider):
         return ImplementationProposal(
             summary="Created calc.py, requirements.txt, .env.example, and test_calc.py",
             changes=[
-                FileOperation(path="calc.py", operation="create", content="def add(a, b):\n    return a + b\n"),
+                FileOperation(
+                    path="calc.py",
+                    operation="create",
+                    content="def add(a, b):\n    \"\"\"Add two numbers and handle zero safely.\"\"\"\n    return (a or 0) + (b or 0)\n",
+                ),
                 FileOperation(path="requirements.txt", operation="create", content="pytest>=8.0\n"),
                 FileOperation(path=".env.example", operation="create", content="APP_ENV=development\nAPI_SECRET=\n"),
                 FileOperation(path=".env", operation="create", content="API_SECRET=super_secret_should_not_zip\n"),

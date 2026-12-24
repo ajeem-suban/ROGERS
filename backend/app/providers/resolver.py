@@ -166,6 +166,15 @@ def get_user_ai_provider(user_id: Optional[str]) -> AIProvider:
     provider_id = preferences.default_ai_provider.strip().lower()
     requested_model = preferences.default_model.strip()
 
+    # If the user has explicitly selected local Ollama, honor it without falling through to cloud vault keys
+    if provider_id == "ollama":
+        return resolve_provider(
+            provider_id="ollama",
+            model=requested_model,
+            user_id=user_id,
+            allow_env_fallback=False,
+        )
+
     # If the user has explicitly set a non-builtin provider in preferences, use it
     if provider_id and provider_id != "builtin-expert" and provider_id in CLOUD_INFERENCE_PROVIDERS:
         return resolve_provider(
