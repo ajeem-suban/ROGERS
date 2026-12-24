@@ -24,7 +24,12 @@ COPY backend/ ./backend/
 COPY run.py ./
 COPY --from=frontend-builder /app/frontend/dist ./frontend/dist
 
-RUN mkdir -p /app/data /app/generated_projects
+RUN groupadd --system rogers \
+    && useradd --system --gid rogers --uid 10001 --create-home rogers \
+    && mkdir -p /app/data /app/generated_projects /app/dist_packages \
+    && chown -R rogers:rogers /app
+
+USER rogers
 
 EXPOSE 8000
 

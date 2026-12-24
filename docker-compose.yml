@@ -18,6 +18,8 @@ services:
       - rogers_data:/app/data
       - rogers_generated:/app/generated_projects
       - rogers_dist:/app/dist_packages
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
 
 volumes:
