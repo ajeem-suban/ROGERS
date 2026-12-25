@@ -11,13 +11,6 @@ from .models import (
     AICommunicationRecord,
     TeamValidationResult,
 )
-from .context_manager import ProjectContextManager
-from .communication_manager import (
-    ROGERSAICommunicationManager,
-    AICommunicationError,
-    OperatingModeViolationError,
-    TeamConfigurationError,
-)
 
 __all__ = [
     "OperatingMode",
@@ -35,3 +28,21 @@ __all__ = [
     "OperatingModeViolationError",
     "TeamConfigurationError",
 ]
+
+
+def __getattr__(name: str):
+    """Lazily expose heavy submodules so importing `app.ai.rate_limits` or `app.ai.token_budget`
+    never triggers an eager cycle back into `app.providers.resolver`.
+    """
+    if name == "ProjectContextManager":
+        from .context_manager import ProjectContextManager
+        return ProjectContextManager
+    if name in (
+        "ROGERSAICommunicationManager",
+        "AICommunicationError",
+        "OperatingModeViolationError",
+        "TeamConfigurationError",
+    ):
+        from . import communication_manager as _cm
+        return getattr(_cm, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
