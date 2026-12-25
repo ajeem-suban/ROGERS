@@ -1,0 +1,46 @@
+...............FFF............                                           [100%]
+================================== FAILURES ===================================
+_______________________ test_builtin_provider_selection _______________________
+tests\test_provider_resolver.py:38: in test_builtin_provider_selection
+    provider = resolver.get_user_ai_provider("user-a")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+backend\app\providers\resolver.py:180: in get_user_ai_provider
+    credentials = VaultService.list_credentials(user_id)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+backend\app\security\vault.py:412: in list_credentials
+    vpath = _vault_path_for_user(user_id)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+backend\app\security\vault.py:269: in _vault_path_for_user
+    raise VaultValidationError("Invalid user identifier.")
+E   backend.app.security.vault.VaultValidationError: Invalid user identifier.
+___________________ test_ollama_provider_uses_custom_model ____________________
+tests\test_provider_resolver.py:46: in test_ollama_provider_uses_custom_model
+    provider = resolver.get_user_ai_provider("user-a")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+backend\app\providers\resolver.py:180: in get_user_ai_provider
+    credentials = VaultService.list_credentials(user_id)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+backend\app\security\vault.py:412: in list_credentials
+    vpath = _vault_path_for_user(user_id)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+backend\app\security\vault.py:269: in _vault_path_for_user
+    raise VaultValidationError("Invalid user identifier.")
+E   backend.app.security.vault.VaultValidationError: Invalid user identifier.
+___________________ test_ollama_provider_uses_default_model ___________________
+tests\test_provider_resolver.py:55: in test_ollama_provider_uses_default_model
+    provider = resolver.get_user_ai_provider("user-a")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+backend\app\providers\resolver.py:180: in get_user_ai_provider
+    credentials = VaultService.list_credentials(user_id)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+backend\app\security\vault.py:412: in list_credentials
+    vpath = _vault_path_for_user(user_id)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+backend\app\security\vault.py:269: in _vault_path_for_user
+    raise VaultValidationError("Invalid user identifier.")
+E   backend.app.security.vault.VaultValidationError: Invalid user identifier.
+=========================== short test summary info ===========================
+FAILED tests/test_provider_resolver.py::test_builtin_provider_selection - bac...
+FAILED tests/test_provider_resolver.py::test_ollama_provider_uses_custom_model
+FAILED tests/test_provider_resolver.py::test_ollama_provider_uses_default_model
+3 failed, 27 passed in 7.08s

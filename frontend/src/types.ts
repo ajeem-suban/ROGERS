@@ -75,6 +75,82 @@ export interface TaskImplementationResult {
   mission_logs?: MissionLogEntry[];
   verified?: boolean;
   security_checks?: Record<string, boolean>;
+  review_result?: ReviewResult | null;
+}
+
+export interface ReviewFinding {
+  severity: 'critical' | 'high' | 'medium' | 'low' | 'info';
+  file: string;
+  explanation: string;
+  recommendation: string;
+}
+
+export interface ReviewResult {
+  approved: boolean;
+  summary: string;
+  architecture_compliant: boolean;
+  security_compliant: boolean;
+  findings: ReviewFinding[];
+  reviewer_provider?: string | null;
+  reviewer_model?: string | null;
+}
+
+export type OperatingMode = 'local' | 'online' | 'hybrid';
+export type AIRole = 'architect' | 'developer' | 'reviewer' | 'security' | 'tester' | 'researcher' | 'documentation' | 'repair';
+
+export interface RoleAssignment {
+  role: AIRole;
+  provider_id: string;
+  model_id: string;
+  is_local?: boolean;
+  enabled?: boolean;
+  verified?: boolean;
+  last_verified_at?: string | null;
+  verification_error?: string | null;
+}
+
+export interface HybridPrivacyPolicy {
+  allow_cloud_source_code: boolean;
+  allow_cloud_requirements: boolean;
+  allow_cloud_test_output: boolean;
+  redact_secrets_before_cloud: boolean;
+}
+
+export interface AITeamConfig {
+  operating_mode: OperatingMode;
+  roles: Record<string, RoleAssignment>;
+  privacy: HybridPrivacyPolicy;
+  num_ctx?: number;
+  sequential_local_unload?: boolean;
+  max_repair_attempts?: number;
+}
+
+export interface TeamValidationResult {
+  valid: boolean;
+  operating_mode: OperatingMode;
+  distinct_models_count: number;
+  local_models_count: number;
+  cloud_models_count: number;
+  errors: string[];
+  warnings: string[];
+  role_statuses: Record<string, Record<string, any>>;
+}
+
+export interface AICommunicationRecord {
+  request_id: string;
+  project_id: string;
+  task_id: string;
+  assigned_role: string;
+  provider_id: string;
+  model_id: string;
+  operating_mode: OperatingMode;
+  execution_status: 'completed' | 'failed' | 'blocked' | 'timeout';
+  summary: string;
+  error_details?: string | null;
+  usage?: Record<string, number> | null;
+  duration_ms: number;
+  handed_off_to?: string | null;
+  timestamp: string;
 }
 
 export interface DevelopmentTask {
@@ -118,6 +194,8 @@ export interface Project {
   package_metadata?: DeliveryPackageMetadata | null;
   publishing_history?: PublishingHistoryEntry[];
   mission_state?: MissionState | null;
+  ai_team_config?: AITeamConfig | null;
+  ai_communications?: AICommunicationRecord[];
   created_at: string;
   updated_at: string;
 }
@@ -530,6 +608,7 @@ export interface UserPreferences {
   theme: 'dark' | 'light' | 'system';
   default_ai_provider: string;
   default_model: string;
+  ai_team?: AITeamConfig | null;
   privacy_notice_acknowledged_at?: string | null;
   updated_at: string;
 }
@@ -542,22 +621,64 @@ export interface AuthMeResponse {
   csrf_token?: string | null;
 }
 
+export type VerificationDiagnostic =
+  | 'authentication_successful'
+  | 'model_response_successful'
+  | 'invalid_credentials'
+  | 'quota_exceeded'
+  | 'model_unavailable'
+  | 'network_failure'
+  | 'provider_error'
+  | 'unsupported';
+
+export interface ProviderCapabilityInfo {
+  id: SupportedProvider;
+  display_name: string;
+  requires_account_id: boolean;
+  supports_live_verification: boolean;
+  consumes_inference_usage: boolean;
+  default_model?: string | null;
+  required_fields: string[];
+  optional_fields: string[];
+}
+
+export interface CredentialVerificationRecord {
+  tested_at: string;
+  verification_status: 'accepted' | 'rejected' | 'unknown';
+  diagnostic_code: VerificationDiagnostic;
+  check_type: 'auth' | 'model';
+  model_id?: string | null;
+  response_time_ms?: number | null;
+  message: string;
+}
+
 export interface CredentialMetadata {
   id: string;
   provider: SupportedProvider;
   label: string;
   masked_key: string;
   has_account_id?: boolean;
+  provider_field_keys?: string[];
   key_version: number;
   created_at: string;
   updated_at: string;
   last_tested_at?: string | null;
+  last_verification_status?: 'accepted' | 'rejected' | 'unknown' | null;
+  last_diagnostic_code?: VerificationDiagnostic | null;
+  last_verification_message?: string | null;
+  last_verified_model?: string | null;
+  last_response_time_ms?: number | null;
+  verification_history?: CredentialVerificationRecord[];
 }
 
 export interface CredentialTestResponse {
   credential_id: string;
   provider: string;
   verification_status: 'accepted' | 'rejected' | 'unknown';
+  diagnostic_code?: VerificationDiagnostic;
+  check_type?: 'auth' | 'model';
+  model_id?: string | null;
+  response_time_ms?: number | null;
   valid_format: boolean;
   message: string;
   tested_at: string;
@@ -572,5 +693,170 @@ export interface PrivacyDataSummary {
   audit_events_count: number;
   backup_retention_policy: string;
   legal_notice: string;
+}
+
+export type WorkspaceId =
+  | 'command'
+  | 'design'
+  | 'development'
+  | 'testing'
+  | 'hulk'
+  | 'live_progress'
+  | 'ai_verification'
+  | 'ai_team'
+  | 'archive'
+  | 'settings';
+
+export interface MissionEvent {
+  id: string;
+  seq: number;
+  project_id: string;
+  timestamp: string;
+  event_type: string;
+  stage: string;
+  message: string;
+  agent?: string | null;
+  provider?: string | null;
+  model?: string | null;
+  metadata: Record<string, any>;
+}
+
+export type SirenSeverity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
+export type SirenStatus = 'DETECTED' | 'UNDER_REPAIR' | 'VALIDATING' | 'RESOLVED';
+
+export interface RedSirenIssue {
+  id: string;
+  project_id: string;
+  title: string;
+  description: string;
+  severity: SirenSeverity;
+  affected_component: string;
+  task_id?: string | null;
+  assigned_developer: string;
+  detection_source: string;
+  detected_at: string;
+  status: SirenStatus;
+  repair_info?: string | null;
+  validation_result?: string | null;
+  validation_passed: boolean;
+  resolved_at?: string | null;
+}
+
+export interface TestRunResponse {
+  project_id: string;
+  validation: ValidationResult;
+  test_result: TestResult;
+  issues: RedSirenIssue[];
+}
+
+export interface RepairIssueResponse {
+  issue: RedSirenIssue | null;
+  validation: ValidationResult | null;
+  test_result: TestResult | null;
+  task_result: TaskImplementationResult | null;
+}
+
+// ─── ROGERS 2.0: Avengers Multi-Agent System Types ───────────────────────────
+
+export type AvengerId =
+  | 'steve_rogers'
+  | 'tony_stark'
+  | 'bruce_banner'
+  | 'natasha_romanoff'
+  | 'clint_barton'
+  | 'thor';
+
+export type AgentExecutionStatus =
+  | 'PENDING'
+  | 'RUNNING'
+  | 'COMPLETED'
+  | 'FAILED'
+  | 'BLOCKED'
+  | 'REQUIRES_APPROVAL';
+
+export type AvengersTaskType =
+  | 'full_lifecycle'
+  | 'documentation'
+  | 'architecture'
+  | 'feature'
+  | 'security'
+  | 'calculation'
+  | 'infrastructure'
+  | 'repair';
+
+export interface AvengerIdentitySpec {
+  agent_id: AvengerId;
+  codename: string;
+  character_name: string;
+  functional_role: string;
+  department_name: string;
+  color_identity: string[];
+  accent_hex: string;
+  secondary_hex: string;
+  legacy_role_key: string;
+  responsibilities: string[];
+  required_outputs: string[];
+}
+
+export interface AvengerTaskOutput {
+  agent_identity: AvengerId;
+  task_id: string;
+  execution_status: AgentExecutionStatus;
+  analysis: string;
+  actions_performed: string[];
+  files_changed: string[];
+  evidence: Record<string, any>;
+  outstanding_issues: string[];
+  recommendations: string[];
+  next_required_action: string;
+  provider_id?: string | null;
+  model_id?: string | null;
+  duration_ms: number;
+  timestamp: string;
+}
+
+export interface AvengersAgentRuntimeState {
+  agent_id: AvengerId;
+  status: AgentExecutionStatus;
+  current_task_id?: string | null;
+  current_task_title?: string | null;
+  assigned_provider?: string | null;
+  assigned_model?: string | null;
+  last_output?: AvengerTaskOutput | null;
+  errors: string[];
+  warnings: string[];
+  requires_approval: boolean;
+  approval_reason?: string | null;
+}
+
+export interface AvengersWorkflowState {
+  project_id: string;
+  workflow_id: string;
+  status: AgentExecutionStatus;
+  task_type: string;
+  active_agent?: AvengerId | null;
+  selected_agents: AvengerId[];
+  skipped_agents: Record<string, string>;
+  agents: Record<string, AvengersAgentRuntimeState>;
+  steps: Array<{
+    step_id: string;
+    agent_id: AvengerId;
+    task_id: string;
+    phase: string;
+    status: AgentExecutionStatus;
+    error?: string | null;
+    started_at?: string | null;
+    completed_at?: string | null;
+  }>;
+  history: AvengerTaskOutput[];
+  pending_approvals: Array<Record<string, any>>;
+  repair_attempts: number;
+  max_repair_attempts: number;
+  cancelled: boolean;
+  final_verdict?: string | null;
+  error_message?: string | null;
+  started_at?: string | null;
+  updated_at: string;
+  completed_at?: string | null;
 }
 

@@ -15,6 +15,8 @@ from .routes.health import router as health_router
 from .routes.auth import router as auth_router
 from .routes.keys import router as keys_router
 from .routes.privacy import router as privacy_router
+from .routes.ai_team import router as ai_team_router
+from .routes.avengers import router as avengers_router
 from .providers.factory import get_ai_provider
 
 logging.basicConfig(
@@ -130,7 +132,10 @@ def create_app() -> FastAPI:
 
     @application.middleware("http")
     async def add_security_headers(request: Request, call_next):
+        import uuid as _uuid
+        request_id = request.headers.get("x-request-id") or _uuid.uuid4().hex[:12]
         response = await call_next(request)
+        response.headers.setdefault("X-Request-ID", request_id)
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
@@ -143,6 +148,8 @@ def create_app() -> FastAPI:
     application.include_router(auth_router)
     application.include_router(keys_router)
     application.include_router(privacy_router)
+    application.include_router(ai_team_router)
+    application.include_router(avengers_router)
 
     @application.get("/api/health")
     async def health_check():

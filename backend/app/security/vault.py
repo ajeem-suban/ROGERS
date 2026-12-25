@@ -45,6 +45,10 @@ DPAPI_MASTER_KEY_FILE = SECURITY_DATA_DIR / ".master_key.dpapi"
 FALLBACK_MASTER_KEY_FILE = SECURITY_DATA_DIR / ".master_key.bin"
 
 _ACCOUNT_ID_RE = re.compile(r"^[A-Za-z0-9_\-]{8,128}$")
+_PROVIDER_FIELD_KEY_RE = re.compile(r"^[a-z][a-z0-9_]{1,40}$")
+_MAX_PROVIDER_FIELDS = 10
+_MAX_PROVIDER_FIELD_VALUE_LEN = 256
+_MAX_VERIFICATION_HISTORY = 20
 
 
 class VaultError(Exception):
@@ -232,19 +236,50 @@ def validate_account_id(account_id: str) -> str:
     return cleaned
 
 
+def validate_provider_fields(fields: Optional[Dict[str, str]]) -> Dict[str, str]:
+    if not fields:
+        return {}
+    if len(fields) > _MAX_PROVIDER_FIELDS:
+        raise VaultValidationError(f"At most {_MAX_PROVIDER_FIELDS} optional provider fields are allowed.")
+    cleaned: Dict[str, str] = {}
+    for raw_k, raw_v in fields.items():
+        k = (raw_k or "").strip().lower()
+        v = (raw_v or "").strip()
+        if not k or not v:
+            continue
+        if not _PROVIDER_FIELD_KEY_RE.match(k):
+            raise VaultValidationError(f"Invalid provider field name '{k}'. Use lowercase letters, digits, and underscores.")
+        if len(v) > _MAX_PROVIDER_FIELD_VALUE_LEN:
+            raise VaultValidationError(f"Provider field '{k}' exceeds maximum length of {_MAX_PROVIDER_FIELD_VALUE_LEN}.")
+        cleaned[k] = v
+    return cleaned
+
+
 def _encode_secret_payload(
     provider: SupportedProvider,
     clean_key: str,
     account_id: Optional[str],
+    provider_fields: Optional[Dict[str, str]] = None,
 ) -> bytes:
+    clean_fields = provider_fields or {}
     if provider == "cloudflare":
         if not account_id:
             raise VaultValidationError("Cloudflare Workers AI requires an Account ID.")
-        payload = {
+        payload: Dict[str, object] = {
             "v": 1,
             "type": "cloudflare_workers_ai",
             "api_key": clean_key,
             "account_id": account_id,
+        }
+        if clean_fields:
+            payload["fields"] = clean_fields
+        return json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    if clean_fields:
+        payload = {
+            "v": 1,
+            "type": "structured_credential",
+            "api_key": clean_key,
+            "fields": clean_fields,
         }
         return json.dumps(payload, separators=(",", ":")).encode("utf-8")
     return clean_key.encode("utf-8")
@@ -254,14 +289,29 @@ def _decode_secret_payload(
     provider: str,
     plaintext: str,
 ) -> Tuple[str, Optional[str]]:
-    if provider == "cloudflare" and plaintext.startswith("{"):
+    api_key, account_id, _ = _decode_secret_payload_full(provider, plaintext)
+    return api_key, account_id
+
+
+def _decode_secret_payload_full(
+    provider: str,
+    plaintext: str,
+) -> Tuple[str, Optional[str], Dict[str, str]]:
+    if plaintext.startswith("{"):
         try:
             obj = json.loads(plaintext)
-            if isinstance(obj, dict) and obj.get("type") == "cloudflare_workers_ai":
-                return str(obj["api_key"]), str(obj["account_id"])
+            if isinstance(obj, dict):
+                cred_type = obj.get("type")
+                if cred_type == "cloudflare_workers_ai":
+                    raw_fields = obj.get("fields") if isinstance(obj.get("fields"), dict) else {}
+                    return str(obj["api_key"]), str(obj["account_id"]), {str(k): str(v) for k, v in raw_fields.items()}
+                if cred_type == "structured_credential":
+                    raw_fields = obj.get("fields") if isinstance(obj.get("fields"), dict) else {}
+                    return str(obj["api_key"]), None, {str(k): str(v) for k, v in raw_fields.items()}
         except (json.JSONDecodeError, KeyError, TypeError) as exc:
-            raise VaultCryptoError("Corrupted structured Cloudflare credential payload.") from exc
-    return plaintext, None
+            if provider == "cloudflare":
+                raise VaultCryptoError("Corrupted structured Cloudflare credential payload.") from exc
+    return plaintext, None, {}
 
 
 def _vault_path_for_user(user_id: str) -> Path:
@@ -331,6 +381,7 @@ class VaultService:
         raw_api_key: str,
         *,
         account_id: Optional[str] = None,
+        provider_fields: Optional[Dict[str, str]] = None,
         master_key: Optional[bytes] = None,
     ) -> CredentialMetadata:
         cap = get_provider_capability(provider)
@@ -353,7 +404,8 @@ class VaultService:
         elif account_id is not None and account_id.strip():
             raise VaultValidationError(f"Account ID is only supported for Cloudflare, not '{provider}'.")
 
-        secret_bytes = _encode_secret_payload(provider, clean_key, clean_aid)
+        clean_fields = validate_provider_fields(provider_fields)
+        secret_bytes = _encode_secret_payload(provider, clean_key, clean_aid, clean_fields)
 
         mk = master_key or get_master_key()
         vpath = _vault_path_for_user(user_id)
@@ -377,12 +429,14 @@ class VaultService:
                 "label": clean_label,
                 "masked_key": masked,
                 "has_account_id": bool(clean_aid),
+                "provider_field_keys": sorted(clean_fields.keys()),
                 "key_version": key_version,
                 "nonce": _b64e(nonce),
                 "ciphertext": _b64e(ct),
                 "created_at": now,
                 "updated_at": now,
                 "last_tested_at": None,
+                "verification_history": [],
             }
             vault_data.setdefault("credentials", {})[cred_id] = record
             vault_data["updated_at"] = now
@@ -402,6 +456,7 @@ class VaultService:
             label=clean_label,
             masked_key=masked,
             has_account_id=bool(clean_aid),
+            provider_field_keys=sorted(clean_fields.keys()),
             key_version=key_version,
             created_at=now,
             updated_at=now,
@@ -427,10 +482,17 @@ class VaultService:
                     label=cred["label"],
                     masked_key=cred["masked_key"],
                     has_account_id=bool(cred.get("has_account_id", False)),
+                    provider_field_keys=list(cred.get("provider_field_keys") or []),
                     key_version=int(cred.get("key_version", 1)),
                     created_at=cred["created_at"],
                     updated_at=cred["updated_at"],
                     last_tested_at=cred.get("last_tested_at"),
+                    last_verification_status=cred.get("last_verification_status"),
+                    last_diagnostic_code=cred.get("last_diagnostic_code"),
+                    last_verification_message=cred.get("last_verification_message"),
+                    last_verified_model=cred.get("last_verified_model"),
+                    last_response_time_ms=cred.get("last_response_time_ms"),
+                    verification_history=list(cred.get("verification_history") or []),
                 )
             )
         return sorted(items, key=lambda c: c.created_at, reverse=True)
@@ -486,14 +548,51 @@ class VaultService:
         return provider, api_key
 
     @staticmethod
-    def record_test_timestamp(user_id: str, credential_id: str, tested_at: str) -> None:
+    def record_test_timestamp(
+        user_id: str,
+        credential_id: str,
+        tested_at: str,
+        *,
+        verification_status: Optional[str] = None,
+        diagnostic_code: Optional[str] = None,
+        check_type: str = "auth",
+        model_id: Optional[str] = None,
+        response_time_ms: Optional[int] = None,
+        message: Optional[str] = None,
+    ) -> None:
         vpath = _vault_path_for_user(user_id)
         with get_file_lock(vpath):
             if not vpath.exists():
                 return
             vault_data = read_json_dict(vpath, allow_missing=False)
-            if credential_id in (vault_data.get("credentials") or {}):
-                vault_data["credentials"][credential_id]["last_tested_at"] = tested_at
+            cred = (vault_data.get("credentials") or {}).get(credential_id)
+            if cred is not None:
+                cred["last_tested_at"] = tested_at
+                if verification_status is not None:
+                    cred["last_verification_status"] = verification_status
+                if diagnostic_code is not None:
+                    cred["last_diagnostic_code"] = diagnostic_code
+                if message is not None:
+                    cred["last_verification_message"] = message[:400]
+                if model_id is not None:
+                    cred["last_verified_model"] = model_id
+                if response_time_ms is not None:
+                    cred["last_response_time_ms"] = int(response_time_ms)
+                if verification_status is not None:
+                    history = list(cred.get("verification_history") or [])
+                    history.insert(
+                        0,
+                        {
+                            "tested_at": tested_at,
+                            "verification_status": verification_status,
+                            "diagnostic_code": diagnostic_code or "provider_error",
+                            "check_type": check_type,
+                            "model_id": model_id,
+                            "response_time_ms": int(response_time_ms) if response_time_ms is not None else None,
+                            "message": (message or "")[:400],
+                        },
+                    )
+                    cred["verification_history"] = history[:_MAX_VERIFICATION_HISTORY]
                 vault_data["updated_at"] = tested_at
                 write_json_dict(vpath, vault_data)
 
@@ -505,6 +604,7 @@ class VaultService:
         label: Optional[str] = None,
         raw_api_key: Optional[str] = None,
         account_id: Optional[str] = None,
+        provider_fields: Optional[Dict[str, str]] = None,
         master_key: Optional[bytes] = None,
     ) -> CredentialMetadata:
         vpath = _vault_path_for_user(user_id)
@@ -530,14 +630,14 @@ class VaultService:
                     raise VaultValidationError("Credential label cannot be empty.")
                 cred["label"] = clean_label
 
-            if raw_api_key is not None or account_id is not None:
+            if raw_api_key is not None or account_id is not None or provider_fields is not None:
                 aes = AESGCM(dek)
                 existing_pt = aes.decrypt(
                     _b64d(cred["nonce"]),
                     _b64d(cred["ciphertext"]),
                     _cred_aad(user_id, credential_id, provider, int(cred.get("key_version", key_version))),
                 ).decode("utf-8")
-                existing_key, existing_aid = _decode_secret_payload(provider, existing_pt)
+                existing_key, existing_aid, existing_fields = _decode_secret_payload_full(provider, existing_pt)
 
                 if raw_api_key is not None:
                     clean_key = raw_api_key.strip()
@@ -552,7 +652,12 @@ class VaultService:
                 else:
                     clean_aid = existing_aid
 
-                secret_bytes = _encode_secret_payload(provider, clean_key, clean_aid)
+                if provider_fields is not None:
+                    clean_fields = validate_provider_fields(provider_fields)
+                else:
+                    clean_fields = existing_fields
+
+                secret_bytes = _encode_secret_payload(provider, clean_key, clean_aid, clean_fields)
                 nonce = os.urandom(12)
                 ct = aes.encrypt(
                     nonce,
@@ -563,6 +668,7 @@ class VaultService:
                 cred["ciphertext"] = _b64e(ct)
                 cred["masked_key"] = mask_api_key(clean_key)
                 cred["has_account_id"] = bool(clean_aid)
+                cred["provider_field_keys"] = sorted(clean_fields.keys())
                 cred["key_version"] = key_version
 
             cred["updated_at"] = now
@@ -583,10 +689,17 @@ class VaultService:
             label=cred["label"],
             masked_key=cred["masked_key"],
             has_account_id=bool(cred.get("has_account_id", False)),
+            provider_field_keys=list(cred.get("provider_field_keys") or []),
             key_version=int(cred.get("key_version", 1)),
             created_at=cred["created_at"],
             updated_at=cred["updated_at"],
             last_tested_at=cred.get("last_tested_at"),
+            last_verification_status=cred.get("last_verification_status"),
+            last_diagnostic_code=cred.get("last_diagnostic_code"),
+            last_verification_message=cred.get("last_verification_message"),
+            last_verified_model=cred.get("last_verified_model"),
+            last_response_time_ms=cred.get("last_response_time_ms"),
+            verification_history=list(cred.get("verification_history") or []),
         )
 
     @staticmethod

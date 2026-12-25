@@ -30,6 +30,8 @@ dist_packages/
 
 # Local project data and generated snapshots
 data/projects.json
+data/sirens/
+data/events/
 generated_projects/*/.rogers/snapshots/
 security-reports/
 
@@ -43,3 +45,6 @@ frontend/.env.*
 
 # User-specific generated projects
 /generated_projects/users/
+
+# Backend runtime data
+/backend/data/

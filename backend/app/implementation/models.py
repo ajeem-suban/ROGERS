@@ -48,6 +48,25 @@ class FailureAnalysis(BaseModel):
     confidence: float = Field(default=0.9, description="Confidence score between 0.0 and 1.0")
 
 
+class ReviewFinding(BaseModel):
+    severity: Literal["critical", "high", "medium", "low", "info"] = Field(
+        default="medium", description="Finding severity level"
+    )
+    file: str = Field(default="", description="Affected relative file path")
+    explanation: str = Field(..., description="Technical explanation of the issue")
+    recommendation: str = Field(default="", description="Recommended correction")
+
+
+class ReviewResult(BaseModel):
+    approved: bool = Field(..., description="Whether the Reviewer AI approved the implementation")
+    summary: str = Field(..., description="Concise review summary")
+    architecture_compliant: bool = Field(default=True, description="Whether code matches approved architecture")
+    security_compliant: bool = Field(default=True, description="Whether code passes security checks")
+    findings: List[ReviewFinding] = Field(default_factory=list, description="Structured review findings")
+    reviewer_provider: Optional[str] = Field(default=None, description="Provider ID of the reviewer")
+    reviewer_model: Optional[str] = Field(default=None, description="Model ID of the reviewer")
+
+
 class RepairAttempt(BaseModel):
     attempt_number: int = Field(..., description="Attempt sequence number (1-3)")
     snapshot_id: Optional[str] = Field(default=None, description="Pre-repair snapshot ID")
@@ -78,3 +97,4 @@ class TaskImplementationResult(BaseModel):
     mission_logs: List[MissionLogEntry] = Field(default_factory=list, description="Chronological mission execution log")
     verified: bool = Field(default=False, description="True only if automated tests executed and passed")
     security_checks: dict[str, bool] = Field(default_factory=dict, description="Verifiable security guarantees executed")
+    review_result: Optional[ReviewResult] = Field(default=None, description="Independent Reviewer AI result")

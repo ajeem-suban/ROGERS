@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 class DeliveryPackageMetadata(BaseModel):
     project_id: str = Field(..., description="Unique identifier of the project")
     project_name: str = Field(..., description="Human-readable name of the project")
+    version: str = Field(default="v1.0.0", description="Semantic version of this delivery package")
     package_filename: str = Field(..., description="Name of the generated archive file")
     package_path: str = Field(..., description="Server path to the package archive")
     package_size_bytes: int = Field(..., description="Size of the package archive in bytes")
@@ -15,8 +16,23 @@ class DeliveryPackageMetadata(BaseModel):
     verification_status: Literal["verified", "completed", "unverified", "failed"] = Field(
         ..., description="Verification status at time of packaging"
     )
+    archive_verified: bool = Field(default=True, description="True if ZIP testzip and clean extraction passed")
     created_at: str = Field(..., description="ISO 8601 creation timestamp")
     download_url: str = Field(..., description="API endpoint to download the package archive")
+
+
+class DeliveryVersionRecord(BaseModel):
+    version: str
+    previous_version: Optional[str] = None
+    reason: str = "Initial delivery"
+    repair_summary: Optional[str] = None
+    changed_files: List[str] = Field(default_factory=list)
+    tests_executed: int = 0
+    tests_passed: int = 0
+    verification_status: str = "verified"
+    known_limitations: List[str] = Field(default_factory=list)
+    package_metadata: DeliveryPackageMetadata
+    created_at: str
 
 
 class VerificationSummary(BaseModel):

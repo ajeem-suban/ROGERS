@@ -2,68 +2,498 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ═══════════════════════════════════════════════════════════════════════════
+   ROGERS 2.0 — Centralized Design Tokens & 12-Identity Global Theme Engine
+   Supports Light/Dark modes × 12 Operational Identities (6 Primary + 6 Alternate)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
 :root {
-  --rogers-bg: #f1f5f9;
-  --rogers-surface: #ffffff;
-  --rogers-surface-elevated: #e2e8f0;
-  --rogers-border: #cbd5e1;
+  /* Core Surfaces & Neutrals (Light Mode) */
+  --rogers-bg: #f4f6fa;
+  --rogers-bg-accent: #e9eff7;
+  --rogers-surface: rgba(255, 255, 255, 0.88);
+  --rogers-surface-solid: #ffffff;
+  --rogers-surface-elevated: #eef2f8;
+  --rogers-border: #d5deeb;
+  --rogers-border-strong: #b8c5d9;
   --rogers-text: #0f172a;
+  --rogers-text-secondary: #334155;
   --rogers-text-muted: #475569;
+  --rogers-grid: rgba(29, 78, 216, 0.042);
+
+  /* Semantic Status Colors */
   --rogers-blue: #1d4ed8;
+  --rogers-navy: #172554;
   --rogers-red: #dc2626;
-  --rogers-grid: rgba(29, 78, 216, 0.06);
+  --rogers-green: #15803d;
+  --rogers-amber: #b45309;
+
+  /* Typography & Density Scales */
+  --rogers-font-scale: 1;
+  --rogers-radius-sm: 0.5rem;
+  --rogers-radius-md: 0.75rem;
+  --rogers-radius-lg: 1rem;
+  --rogers-transition: 220ms cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Default Active Identity: Steve Rogers — Captain America (Primary) */
+  --rogers-accent: #1d4ed8;
+  --rogers-accent-hover: #1e40af;
+  --rogers-accent-soft: rgba(29, 78, 216, 0.1);
+  --rogers-accent-border: rgba(29, 78, 216, 0.32);
+  --rogers-accent-text: #1e40af;
+  --rogers-accent-secondary: #dc2626;
+  --rogers-accent-contrast: #ffffff;
+  --rogers-ring: rgba(29, 78, 216, 0.35);
 }
 
 html.dark {
-  --rogers-bg: #050a16;
-  --rogers-surface: #0b1426;
-  --rogers-surface-elevated: #111d36;
-  --rogers-border: #1e293b;
-  --rogers-text: #f8fafc;
+  color-scheme: dark;
+  /* Core Surfaces & Neutrals (Dark Mode — Refined Charcoal/Slate, Zero Neon) */
+  --rogers-bg: #0b1120;
+  --rogers-bg-accent: #0f172a;
+  --rogers-surface: rgba(17, 24, 39, 0.86);
+  --rogers-surface-solid: #111827;
+  --rogers-surface-elevated: #1e293b;
+  --rogers-border: rgba(71, 85, 105, 0.58);
+  --rogers-border-strong: rgba(100, 116, 139, 0.72);
+  --rogers-text: #f1f5f9;
+  --rogers-text-secondary: #cbd5e1;
   --rogers-text-muted: #94a3b8;
-  --rogers-blue: #2563eb;
-  --rogers-red: #ef4444;
-  --rogers-grid: rgba(59, 130, 246, 0.07);
+  --rogers-grid: rgba(148, 163, 184, 0.055);
+
+  --rogers-blue: #3b82f6;
+  --rogers-navy: #93c5fd;
+  --rogers-red: #f87171;
+  --rogers-green: #34d399;
+  --rogers-amber: #fbbf24;
+
+  /* Default Active Identity (Dark) */
+  --rogers-accent: #3b82f6;
+  --rogers-accent-hover: #2563eb;
+  --rogers-accent-soft: rgba(59, 130, 246, 0.16);
+  --rogers-accent-border: rgba(59, 130, 246, 0.42);
+  --rogers-accent-text: #93c5fd;
+  --rogers-accent-secondary: #ef4444;
+  --rogers-accent-contrast: #ffffff;
+  --rogers-ring: rgba(96, 165, 250, 0.45);
+}
+
+/* ─── 1. Steve Rogers: Captain America (Primary) ─── */
+:root[data-identity="steve_rogers"] {
+  --rogers-accent: #1d4ed8;
+  --rogers-accent-hover: #1e40af;
+  --rogers-accent-soft: rgba(29, 78, 216, 0.09);
+  --rogers-accent-border: rgba(29, 78, 216, 0.34);
+  --rogers-accent-text: #1e3a8a;
+  --rogers-accent-secondary: #dc2626;
+  --rogers-grid: rgba(29, 78, 216, 0.042);
+}
+html.dark[data-identity="steve_rogers"] {
+  --rogers-accent: #3b82f6;
+  --rogers-accent-hover: #2563eb;
+  --rogers-accent-soft: rgba(59, 130, 246, 0.16);
+  --rogers-accent-border: rgba(59, 130, 246, 0.42);
+  --rogers-accent-text: #93c5fd;
+  --rogers-accent-secondary: #ef4444;
+  --rogers-grid: rgba(59, 130, 246, 0.06);
+}
+
+/* ─── 2. Steve Rogers: Stealth Command / Nomad (Alternate) ─── */
+:root[data-identity="steve_rogers_stealth"] {
+  --rogers-accent: #1e293b;
+  --rogers-accent-hover: #0f172a;
+  --rogers-accent-soft: rgba(30, 41, 59, 0.1);
+  --rogers-accent-border: rgba(51, 65, 85, 0.36);
+  --rogers-accent-text: #0f172a;
+  --rogers-accent-secondary: #b91c1c;
+  --rogers-grid: rgba(30, 41, 59, 0.048);
+}
+html.dark[data-identity="steve_rogers_stealth"] {
+  --rogers-accent: #64748b;
+  --rogers-accent-hover: #475569;
+  --rogers-accent-soft: rgba(100, 116, 139, 0.18);
+  --rogers-accent-border: rgba(148, 163, 184, 0.38);
+  --rogers-accent-text: #cbd5e1;
+  --rogers-accent-secondary: #f87171;
+  --rogers-grid: rgba(148, 163, 184, 0.05);
+}
+
+/* ─── 3. Tony Stark: Iron Man (Primary) ─── */
+:root[data-identity="tony_stark"] {
+  --rogers-accent: #b91c1c;
+  --rogers-accent-hover: #991b1b;
+  --rogers-accent-soft: rgba(185, 28, 28, 0.09);
+  --rogers-accent-border: rgba(185, 28, 28, 0.32);
+  --rogers-accent-text: #991b1b;
+  --rogers-accent-secondary: #d97706;
+  --rogers-grid: rgba(185, 28, 28, 0.036);
+}
+html.dark[data-identity="tony_stark"] {
+  --rogers-accent: #dc2626;
+  --rogers-accent-hover: #b91c1c;
+  --rogers-accent-soft: rgba(220, 38, 38, 0.16);
+  --rogers-accent-border: rgba(248, 113, 113, 0.42);
+  --rogers-accent-text: #fca5a5;
+  --rogers-accent-secondary: #f59e0b;
+  --rogers-grid: rgba(220, 38, 38, 0.055);
+}
+
+/* ─── 4. Tony Stark: Arc Systems (Alternate) ─── */
+:root[data-identity="tony_stark_arc"] {
+  --rogers-accent: #0369a1;
+  --rogers-accent-hover: #075985;
+  --rogers-accent-soft: rgba(3, 105, 161, 0.09);
+  --rogers-accent-border: rgba(3, 105, 161, 0.34);
+  --rogers-accent-text: #075985;
+  --rogers-accent-secondary: #d97706;
+  --rogers-grid: rgba(3, 105, 161, 0.042);
+}
+html.dark[data-identity="tony_stark_arc"] {
+  --rogers-accent: #0ea5e9;
+  --rogers-accent-hover: #0284c7;
+  --rogers-accent-soft: rgba(14, 165, 233, 0.16);
+  --rogers-accent-border: rgba(56, 189, 248, 0.42);
+  --rogers-accent-text: #7dd3fc;
+  --rogers-accent-secondary: #fbbf24;
+  --rogers-grid: rgba(14, 165, 233, 0.055);
+}
+
+/* ─── 5. Bruce Banner: Core Engineering (Primary) ─── */
+:root[data-identity="bruce_banner"] {
+  --rogers-accent: #15803d;
+  --rogers-accent-hover: #166534;
+  --rogers-accent-soft: rgba(21, 128, 61, 0.09);
+  --rogers-accent-border: rgba(21, 128, 61, 0.34);
+  --rogers-accent-text: #166534;
+  --rogers-accent-secondary: #0f766e;
+  --rogers-grid: rgba(21, 128, 61, 0.04);
+}
+html.dark[data-identity="bruce_banner"] {
+  --rogers-accent: #10b981;
+  --rogers-accent-hover: #059669;
+  --rogers-accent-soft: rgba(16, 185, 129, 0.15);
+  --rogers-accent-border: rgba(52, 211, 153, 0.4);
+  --rogers-accent-text: #6ee7b7;
+  --rogers-accent-secondary: #2dd4bf;
+  --rogers-grid: rgba(16, 185, 129, 0.052);
+}
+
+/* ─── 6. Bruce Banner: Hulk Smash Mode (Alternate) ─── */
+:root[data-identity="hulk_smash"] {
+  --rogers-accent: #b91c1c;
+  --rogers-accent-hover: #991b1b;
+  --rogers-accent-soft: rgba(185, 28, 28, 0.11);
+  --rogers-accent-border: rgba(185, 28, 28, 0.42);
+  --rogers-accent-text: #991b1b;
+  --rogers-accent-secondary: #15803d;
+  --rogers-grid: rgba(185, 28, 28, 0.045);
+}
+html.dark[data-identity="hulk_smash"] {
+  --rogers-accent: #ef4444;
+  --rogers-accent-hover: #dc2626;
+  --rogers-accent-soft: rgba(239, 68, 68, 0.18);
+  --rogers-accent-border: rgba(248, 113, 113, 0.48);
+  --rogers-accent-text: #fca5a5;
+  --rogers-accent-secondary: #34d399;
+  --rogers-grid: rgba(239, 68, 68, 0.06);
+}
+
+/* ─── 7. Natasha Romanoff: Black Widow (Primary) ─── */
+:root[data-identity="natasha_romanoff"] {
+  --rogers-accent: #c2410c;
+  --rogers-accent-hover: #9a3412;
+  --rogers-accent-soft: rgba(194, 65, 12, 0.09);
+  --rogers-accent-border: rgba(194, 65, 12, 0.34);
+  --rogers-accent-text: #9a3412;
+  --rogers-accent-secondary: #18181b;
+  --rogers-grid: rgba(194, 65, 12, 0.036);
+}
+html.dark[data-identity="natasha_romanoff"] {
+  --rogers-accent: #f97316;
+  --rogers-accent-hover: #ea580c;
+  --rogers-accent-soft: rgba(249, 115, 22, 0.16);
+  --rogers-accent-border: rgba(251, 146, 60, 0.42);
+  --rogers-accent-text: #fdba74;
+  --rogers-accent-secondary: #ef4444;
+  --rogers-grid: rgba(249, 115, 22, 0.052);
+}
+
+/* ─── 8. Natasha Romanoff: Red Room Ops (Alternate) ─── */
+:root[data-identity="natasha_red_room"] {
+  --rogers-accent: #9f1239;
+  --rogers-accent-hover: #881337;
+  --rogers-accent-soft: rgba(159, 18, 57, 0.09);
+  --rogers-accent-border: rgba(159, 18, 57, 0.34);
+  --rogers-accent-text: #881337;
+  --rogers-accent-secondary: #27272a;
+  --rogers-grid: rgba(159, 18, 57, 0.038);
+}
+html.dark[data-identity="natasha_red_room"] {
+  --rogers-accent: #e11d48;
+  --rogers-accent-hover: #be123c;
+  --rogers-accent-soft: rgba(225, 29, 72, 0.16);
+  --rogers-accent-border: rgba(251, 113, 133, 0.42);
+  --rogers-accent-text: #fda4af;
+  --rogers-accent-secondary: #a1a1aa;
+  --rogers-grid: rgba(225, 29, 72, 0.052);
+}
+
+/* ─── 9. Clint Barton: Hawkeye (Primary) ─── */
+:root[data-identity="clint_barton"] {
+  --rogers-accent: #7e22ce;
+  --rogers-accent-hover: #6b21a8;
+  --rogers-accent-soft: rgba(126, 34, 206, 0.09);
+  --rogers-accent-border: rgba(126, 34, 206, 0.34);
+  --rogers-accent-text: #6b21a8;
+  --rogers-accent-secondary: #1e293b;
+  --rogers-grid: rgba(126, 34, 206, 0.038);
+}
+html.dark[data-identity="clint_barton"] {
+  --rogers-accent: #a855f7;
+  --rogers-accent-hover: #9333ea;
+  --rogers-accent-soft: rgba(168, 85, 247, 0.16);
+  --rogers-accent-border: rgba(192, 132, 252, 0.42);
+  --rogers-accent-text: #d8b4fe;
+  --rogers-accent-secondary: #cbd5e1;
+  --rogers-grid: rgba(168, 85, 247, 0.052);
+}
+
+/* ─── 10. Clint Barton: Ronin Precision (Alternate) ─── */
+:root[data-identity="clint_ronin"] {
+  --rogers-accent: #5b21b6;
+  --rogers-accent-hover: #4c1d95;
+  --rogers-accent-soft: rgba(91, 33, 182, 0.09);
+  --rogers-accent-border: rgba(91, 33, 182, 0.34);
+  --rogers-accent-text: #4c1d95;
+  --rogers-accent-secondary: #ca8a04;
+  --rogers-grid: rgba(91, 33, 182, 0.04);
+}
+html.dark[data-identity="clint_ronin"] {
+  --rogers-accent: #eab308;
+  --rogers-accent-hover: #ca8a04;
+  --rogers-accent-soft: rgba(234, 179, 8, 0.14);
+  --rogers-accent-border: rgba(250, 204, 21, 0.38);
+  --rogers-accent-text: #fde047;
+  --rogers-accent-secondary: #a855f7;
+  --rogers-grid: rgba(234, 179, 8, 0.045);
+}
+
+/* ─── 11. Thor: God of Thunder (Primary) ─── */
+:root[data-identity="thor"] {
+  --rogers-accent: #a16207;
+  --rogers-accent-hover: #854d0e;
+  --rogers-accent-soft: rgba(161, 98, 7, 0.1);
+  --rogers-accent-border: rgba(161, 98, 7, 0.34);
+  --rogers-accent-text: #854d0e;
+  --rogers-accent-secondary: #1d4ed8;
+  --rogers-grid: rgba(161, 98, 7, 0.036);
+}
+html.dark[data-identity="thor"] {
+  --rogers-accent: #eab308;
+  --rogers-accent-hover: #ca8a04;
+  --rogers-accent-soft: rgba(234, 179, 8, 0.15);
+  --rogers-accent-border: rgba(250, 204, 21, 0.4);
+  --rogers-accent-text: #fde047;
+  --rogers-accent-secondary: #3b82f6;
+  --rogers-grid: rgba(234, 179, 8, 0.048);
+}
+
+/* ─── 12. Thor: Stormbreaker (Alternate) ─── */
+:root[data-identity="thor_stormbreaker"] {
+  --rogers-accent: #0f766e;
+  --rogers-accent-hover: #115e59;
+  --rogers-accent-soft: rgba(15, 118, 110, 0.09);
+  --rogers-accent-border: rgba(15, 118, 110, 0.34);
+  --rogers-accent-text: #115e59;
+  --rogers-accent-secondary: #1d4ed8;
+  --rogers-grid: rgba(15, 118, 110, 0.04);
+}
+html.dark[data-identity="thor_stormbreaker"] {
+  --rogers-accent: #14b8a6;
+  --rogers-accent-hover: #0d9488;
+  --rogers-accent-soft: rgba(20, 184, 166, 0.15);
+  --rogers-accent-border: rgba(45, 212, 191, 0.4);
+  --rogers-accent-text: #5eead4;
+  --rogers-accent-secondary: #60a5fa;
+  --rogers-grid: rgba(20, 184, 166, 0.05);
 }
 
 @layer base {
+  html {
+    font-size: calc(16px * var(--rogers-font-scale));
+  }
+
   body {
-    background-color: var(--rogers-bg);
+    background: linear-gradient(160deg, var(--rogers-bg) 0%, var(--rogers-bg-accent) 100%);
+    background-attachment: fixed;
     color: var(--rogers-text);
     font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    transition: background-color 0.2s ease, color 0.2s ease;
+    font-size: 1rem;
+    line-height: 1.55;
+    transition: background 0.28s ease, color 0.2s ease;
+  }
+
+  h1, .font-command {
+    font-family: 'Barlow Condensed', 'Plus Jakarta Sans', sans-serif;
+    letter-spacing: 0.015em;
   }
 
   code, pre, .font-mono {
     font-family: 'JetBrains Mono', monospace;
   }
+
+  :focus-visible {
+    outline: 2px solid var(--rogers-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* Global Identity Utility Helpers */
+.identity-accent-bg {
+  background-color: var(--rogers-accent);
+  color: var(--rogers-accent-contrast);
+}
+.identity-accent-bg:hover {
+  background-color: var(--rogers-accent-hover);
+}
+.identity-accent-soft {
+  background-color: var(--rogers-accent-soft);
+  border-color: var(--rogers-accent-border);
+  color: var(--rogers-accent-text);
+}
+.identity-accent-text {
+  color: var(--rogers-accent-text);
+}
+.identity-accent-border {
+  border-color: var(--rogers-accent-border);
+}
+.identity-topbar-primary {
+  background-color: var(--rogers-accent);
+}
+.identity-topbar-secondary {
+  background-color: var(--rogers-accent-secondary);
+}
+
+/* Surface Density Option */
+html[data-density="compact"] .rogers-workspace-pad {
+  padding-top: 1rem;
+  padding-bottom: 1rem;
 }
 
 .war-room-grid {
   background-image:
     linear-gradient(to right, var(--rogers-grid) 1px, transparent 1px),
     linear-gradient(to bottom, var(--rogers-grid) 1px, transparent 1px);
-  background-size: 32px 32px;
+  background-size: 36px 36px;
 }
 
-.tactical-panel {
-  background-color: var(--rogers-surface);
-  border-color: var(--rogers-border);
+/* Light Liquid Glassmorphism Surfaces */
+.glass-panel {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.92), rgba(248, 250, 252, 0.84));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(203, 213, 225, 0.85);
+  box-shadow: 0 8px 24px -10px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.72);
 }
 
-@keyframes tactical-pulse {
+.glass-panel-design {
+  background: linear-gradient(145deg, rgba(255, 254, 252, 0.93), rgba(250, 250, 249, 0.84));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(214, 211, 209, 0.82);
+  box-shadow: 0 8px 24px -10px rgba(28, 25, 23, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.76);
+}
+
+.glass-panel-dev {
+  background: linear-gradient(145deg, rgba(244, 249, 255, 0.92), rgba(239, 246, 255, 0.84));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(147, 197, 253, 0.65);
+  box-shadow: 0 8px 24px -10px rgba(29, 78, 216, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+.glass-panel-testing {
+  background: linear-gradient(145deg, rgba(255, 247, 247, 0.93), rgba(254, 242, 242, 0.85));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(252, 165, 165, 0.72);
+  box-shadow: 0 8px 24px -10px rgba(185, 28, 28, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+.glass-panel-hulk {
+  background: linear-gradient(145deg, rgba(242, 253, 245, 0.93), rgba(236, 253, 245, 0.85));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(134, 239, 172, 0.75);
+  box-shadow: 0 8px 24px -10px rgba(21, 128, 61, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+/* Dark Mode Sophisticated Charcoal/Slate Glassmorphism (Zero Neon) */
+html.dark .glass-panel {
+  background: linear-gradient(145deg, rgba(30, 41, 59, 0.78), rgba(15, 23, 42, 0.86));
+  border-color: rgba(71, 85, 105, 0.58);
+  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+html.dark .glass-panel-design {
+  background: linear-gradient(145deg, rgba(38, 42, 51, 0.82), rgba(20, 24, 33, 0.88));
+  border-color: rgba(100, 116, 139, 0.45);
+  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+html.dark .glass-panel-dev {
+  background: linear-gradient(145deg, rgba(23, 37, 68, 0.8), rgba(15, 23, 42, 0.88));
+  border-color: rgba(59, 130, 246, 0.35);
+  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(147, 197, 253, 0.08);
+}
+
+html.dark .glass-panel-testing {
+  background: linear-gradient(145deg, rgba(53, 24, 32, 0.8), rgba(24, 17, 26, 0.88));
+  border-color: rgba(248, 113, 113, 0.35);
+  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(252, 165, 165, 0.06);
+}
+
+html.dark .glass-panel-hulk {
+  background: linear-gradient(145deg, rgba(18, 48, 36, 0.8), rgba(15, 27, 26, 0.88));
+  border-color: rgba(52, 211, 153, 0.35);
+  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(110, 231, 183, 0.06);
+}
+
+.liquid-transition {
+  transition: all 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Restrained Red Siren Blink (never rapid flashing) */
+@keyframes siren-pulse {
   0%, 100% {
     opacity: 1;
-    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.32);
   }
   50% {
     opacity: 0.72;
-    transform: scale(1.03);
+    box-shadow: 0 0 0 6px rgba(220, 38, 38, 0);
   }
 }
 
-.animate-tactical-pulse {
-  animation: tactical-pulse 2.2s ease-in-out infinite;
+.animate-siren-repair {
+  animation: siren-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes endgame-reveal {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+    letter-spacing: 0.14em;
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    letter-spacing: 0.06em;
+  }
+}
+
+.animate-endgame-reveal {
+  animation: endgame-reveal 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -72,4 +502,153 @@ html.dark {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+html.reduced-motion *,
+html.reduced-motion *::before,
+html.reduced-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+/* Ensure crisp dark-mode contrast inside glass panels across all workspaces */
+html.dark .glass-panel h2,
+html.dark .glass-panel h3,
+html.dark .glass-panel h4,
+html.dark .glass-panel-design h2,
+html.dark .glass-panel-design h3,
+html.dark .glass-panel-dev h2,
+html.dark .glass-panel-dev h3,
+html.dark .glass-panel-testing h2,
+html.dark .glass-panel-testing h3,
+html.dark .glass-panel-hulk h2,
+html.dark .glass-panel-hulk h3 {
+  color: #f1f5f9;
+}
+
+html.dark .glass-panel .text-slate-900,
+html.dark .glass-panel .text-slate-800,
+html.dark .glass-panel-design .text-slate-900,
+html.dark .glass-panel-design .text-slate-800,
+html.dark .glass-panel-dev .text-slate-900,
+html.dark .glass-panel-dev .text-slate-800,
+html.dark .glass-panel-testing .text-slate-900,
+html.dark .glass-panel-testing .text-slate-800,
+html.dark .glass-panel-hulk .text-slate-900,
+html.dark .glass-panel-hulk .text-slate-800 {
+  color: #f1f5f9;
+}
+
+html.dark .glass-panel .text-slate-700,
+html.dark .glass-panel .text-slate-600,
+html.dark .glass-panel-design .text-slate-700,
+html.dark .glass-panel-design .text-slate-600,
+html.dark .glass-panel-dev .text-slate-700,
+html.dark .glass-panel-dev .text-slate-600,
+html.dark .glass-panel-testing .text-slate-700,
+html.dark .glass-panel-testing .text-slate-600,
+html.dark .glass-panel-hulk .text-slate-700,
+html.dark .glass-panel-hulk .text-slate-600 {
+  color: #cbd5e1;
+}
+
+html.dark .glass-panel .text-slate-500,
+html.dark .glass-panel-design .text-slate-500,
+html.dark .glass-panel-dev .text-slate-500,
+html.dark .glass-panel-testing .text-slate-500,
+html.dark .glass-panel-hulk .text-slate-500 {
+  color: #94a3b8;
+}
+
+html.dark .glass-panel input:not([type="checkbox"]):not([type="radio"]),
+html.dark .glass-panel select,
+html.dark .glass-panel textarea,
+html.dark .glass-panel-design input:not([type="checkbox"]):not([type="radio"]),
+html.dark .glass-panel-design select,
+html.dark .glass-panel-dev input:not([type="checkbox"]):not([type="radio"]),
+html.dark .glass-panel-dev select {
+  background-color: rgba(15, 23, 42, 0.9);
+  border-color: rgba(71, 85, 105, 0.72);
+  color: #f1f5f9;
+}
+
+html.dark .glass-panel .bg-white,
+html.dark .glass-panel .bg-white\/90,
+html.dark .glass-panel .bg-white\/80,
+html.dark .glass-panel .bg-white\/70,
+html.dark .glass-panel .bg-slate-50,
+html.dark .glass-panel .bg-slate-50\/80,
+html.dark .glass-panel .bg-slate-100,
+html.dark .glass-panel-design .bg-white,
+html.dark .glass-panel-design .bg-stone-50,
+html.dark .glass-panel-design .bg-slate-100,
+html.dark .glass-panel-dev .bg-white\/90,
+html.dark .glass-panel-dev .bg-white\/80,
+html.dark .glass-panel-testing .bg-white,
+html.dark .glass-panel-testing .bg-white\/80,
+html.dark .glass-panel-hulk .bg-white,
+html.dark .glass-panel-hulk .bg-white\/90,
+html.dark .glass-panel-hulk .bg-white\/80 {
+  background-color: rgba(15, 23, 42, 0.76);
+  border-color: rgba(71, 85, 105, 0.58);
+  color: #e2e8f0;
+}
+
+/* Six-Avenger Restrained Ambient Lighting (Light & Dark Mode, Zero Neon) */
+.avenger-ambient-steve {
+  background-image: radial-gradient(circle at 95% 10%, rgba(29, 78, 216, 0.08), transparent 48%),
+    radial-gradient(circle at 5% 95%, rgba(220, 38, 38, 0.05), transparent 40%);
+}
+html.dark .avenger-ambient-steve {
+  background-image: radial-gradient(circle at 95% 10%, rgba(59, 130, 246, 0.14), transparent 50%),
+    radial-gradient(circle at 5% 95%, rgba(239, 68, 68, 0.08), transparent 42%);
+}
+
+.avenger-ambient-tony {
+  background-image: radial-gradient(circle at 95% 10%, rgba(220, 38, 38, 0.07), transparent 48%),
+    radial-gradient(circle at 10% 90%, rgba(217, 119, 6, 0.05), transparent 40%);
+}
+html.dark .avenger-ambient-tony {
+  background-image: radial-gradient(circle at 95% 10%, rgba(239, 68, 68, 0.12), transparent 50%),
+    radial-gradient(circle at 10% 90%, rgba(245, 158, 11, 0.07), transparent 42%);
+}
+
+.avenger-ambient-bruce {
+  background-image: radial-gradient(circle at 95% 10%, rgba(21, 128, 61, 0.08), transparent 50%);
+}
+html.dark .avenger-ambient-bruce {
+  background-image: radial-gradient(circle at 95% 10%, rgba(16, 185, 129, 0.12), transparent 50%);
+}
+
+.avenger-ambient-hulk-smash {
+  background-image: radial-gradient(circle at 90% 15%, rgba(220, 38, 38, 0.14), transparent 55%);
+  box-shadow: 0 8px 24px -8px rgba(220, 38, 38, 0.18);
+}
+html.dark .avenger-ambient-hulk-smash {
+  background-image: radial-gradient(circle at 90% 15%, rgba(239, 68, 68, 0.2), transparent 55%);
+  box-shadow: 0 10px 28px -8px rgba(220, 38, 38, 0.28);
+}
+
+.avenger-ambient-natasha {
+  background-image: radial-gradient(circle at 95% 10%, rgba(234, 88, 12, 0.08), transparent 48%);
+}
+html.dark .avenger-ambient-natasha {
+  background-image: radial-gradient(circle at 95% 10%, rgba(249, 115, 22, 0.12), transparent 50%);
+}
+
+.avenger-ambient-clint {
+  background-image: radial-gradient(circle at 95% 10%, rgba(126, 34, 206, 0.08), transparent 48%);
+}
+html.dark .avenger-ambient-clint {
+  background-image: radial-gradient(circle at 95% 10%, rgba(168, 85, 247, 0.12), transparent 50%);
+}
+
+.avenger-ambient-thor {
+  background-image: radial-gradient(circle at 95% 10%, rgba(202, 138, 4, 0.09), transparent 48%),
+    radial-gradient(circle at 10% 90%, rgba(29, 78, 216, 0.05), transparent 40%);
+}
+html.dark .avenger-ambient-thor {
+  background-image: radial-gradient(circle at 95% 10%, rgba(234, 179, 8, 0.12), transparent 50%),
+    radial-gradient(circle at 10% 90%, rgba(59, 130, 246, 0.08), transparent 42%);
 }

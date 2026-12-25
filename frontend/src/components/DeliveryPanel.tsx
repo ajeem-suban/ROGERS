@@ -34,7 +34,12 @@ export const DeliveryPanel: React.FC<DeliveryPanelProps> = ({
   const completedCount = tasks.filter(t => t.status === 'completed').length;
   const failedCount = tasks.filter(t => t.status === 'failed').length;
 
-  const canPackage = failedCount === 0 && (verifiedCount > 0 || completedCount > 0);
+  const avengersState = (project.mission_state as Record<string, any> | undefined)?.avengers_v2;
+  const avengersApproved =
+    avengersState?.status === 'COMPLETED' && avengersState?.final_verdict === 'APPROVED';
+
+  const canPackage =
+    failedCount === 0 && (verifiedCount > 0 || completedCount > 0 || avengersApproved);
   const packageMeta: DeliveryPackageMetadata | null | undefined = project.package_metadata;
 
   const handleInitiatePackaging = async () => {
@@ -64,10 +69,10 @@ export const DeliveryPanel: React.FC<DeliveryPanelProps> = ({
       <div 
         className={`p-6 rounded-2xl border transition-all ${
           failedCount > 0
-            ? 'bg-rose-950/40 border-rose-800/80 shadow-[0_0_25px_rgba(225,29,72,0.2)]'
+            ? 'bg-rose-50/90 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800/80 shadow-sm'
             : canPackage
-            ? 'bg-blue-950/30 border-blue-700/70 shadow-[0_0_30px_rgba(37,99,235,0.2)]'
-            : 'bg-amber-950/30 border-amber-800/70 shadow-[0_0_20px_rgba(217,119,6,0.15)]'
+            ? 'bg-blue-50/90 dark:bg-blue-950/30 border-blue-300 dark:border-blue-700/70 shadow-sm'
+            : 'bg-amber-50/90 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800/70 shadow-sm'
         }`}
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -75,37 +80,39 @@ export const DeliveryPanel: React.FC<DeliveryPanelProps> = ({
             <div 
               className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
                 failedCount > 0
-                  ? 'bg-rose-950 border-rose-500 text-rose-400'
+                  ? 'bg-rose-100 dark:bg-rose-950 border-rose-400 dark:border-rose-500 text-rose-700 dark:text-rose-400'
                   : canPackage
-                  ? 'bg-blue-950 border-blue-400 text-blue-300'
-                  : 'bg-amber-950 border-amber-500 text-amber-400'
+                  ? 'bg-blue-100 dark:bg-blue-950 border-blue-400 text-blue-700 dark:text-blue-300'
+                  : 'bg-amber-100 dark:bg-amber-950 border-amber-400 dark:border-amber-500 text-amber-700 dark:text-amber-400'
               }`}
             >
               {failedCount > 0 ? (
-                <AlertTriangle className="w-5 h-5 text-rose-400" />
+                <AlertTriangle className="w-5 h-5" />
               ) : canPackage ? (
-                <ShieldCheck className="w-5 h-5 text-blue-400" />
+                <ShieldCheck className="w-5 h-5" />
               ) : (
-                <Shield className="w-5 h-5 text-amber-400" />
+                <Shield className="w-5 h-5" />
               )}
             </div>
 
             <div>
-              <div className="text-[10px] font-mono tracking-widest uppercase font-semibold text-slate-400">
+              <div className="text-xs font-mono tracking-widest uppercase font-semibold text-slate-600 dark:text-slate-400">
                 DELIVERY READINESS STATUS
               </div>
-              <h2 className="text-lg font-bold text-white tracking-tight mt-0.5">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight mt-0.5">
                 {failedCount > 0
                   ? `DELIVERY BLOCKED — ${failedCount} TASK(S) FAILED VALIDATION`
                   : canPackage
                   ? 'MISSION VERIFIED — READY FOR PACKAGING & SHIPMENT'
                   : 'VERIFICATION INCOMPLETE — TASK EXECUTION REQUIRED'}
               </h2>
-              <p className="text-xs text-slate-300 mt-1 max-w-2xl leading-relaxed">
+              <p className="text-xs text-slate-700 dark:text-slate-300 mt-1 max-w-2xl leading-relaxed">
                 {failedCount > 0
                   ? 'Rogers packaging engine is blocked by defense policy. Resolve all failed development tasks before creating a delivery package.'
                   : canPackage
-                  ? `All defense checks cleared. ${verifiedCount} task(s) verified by automated tests. Project is cleared for secure artifact generation.`
+                  ? avengersApproved && verifiedCount === 0
+                    ? 'Avengers v2 workflow completed and approved by Steve Rogers. Project is cleared for secure artifact generation.'
+                    : `All defense checks cleared. ${verifiedCount} task(s) verified by automated tests. Project is cleared for secure artifact generation.`
                   : 'At least one development task must be implemented and verified before Rogers can generate a production delivery package.'}
               </p>
             </div>
@@ -114,19 +121,19 @@ export const DeliveryPanel: React.FC<DeliveryPanelProps> = ({
           <div className="flex items-center space-x-2 shrink-0">
             <button
               onClick={() => setIsReportModalOpen(true)}
-              className="inline-flex items-center space-x-2 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-mono font-medium border border-slate-700 transition-all shadow-sm"
+              className="inline-flex items-center space-x-2 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-mono font-medium border border-slate-300 dark:border-slate-700 transition-all shadow-sm"
             >
-              <FileText className="w-3.5 h-3.5 text-blue-400" />
+              <FileText className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
               <span>Mission Report</span>
             </button>
 
             <button
               onClick={handleInitiatePackaging}
               disabled={!canPackage || isPackaging}
-              className={`inline-flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-mono font-bold transition-all shadow-md ${
+              className={`inline-flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-mono font-bold transition-all shadow-sm ${
                 !canPackage || isPackaging
-                  ? 'bg-slate-800/80 text-slate-500 border border-slate-700/60 cursor-not-allowed opacity-60'
-                  : 'bg-blue-600 hover:bg-blue-500 text-white border border-blue-400/60 shadow-[0_0_15px_rgba(37,99,235,0.4)]'
+                  ? 'bg-slate-200 dark:bg-slate-800/80 text-slate-500 border border-slate-300 dark:border-slate-700/60 cursor-not-allowed opacity-70'
+                  : 'bg-blue-700 hover:bg-blue-800 text-white border border-blue-600'
               }`}
             >
               {isPackaging ? (
@@ -154,18 +161,18 @@ export const DeliveryPanel: React.FC<DeliveryPanelProps> = ({
 
       {/* 2. Package Artifact Integrity Card (If Packaged) */}
       {packageMeta && (
-        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-6 shadow-xl relative overflow-hidden">
-          <div className="flex items-center justify-between pb-4 border-b border-slate-800 mb-5">
+        <div className="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm relative overflow-hidden">
+          <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800 mb-5">
             <div className="flex items-center space-x-2.5">
-              <Package className="w-4 h-4 text-emerald-400" />
-              <h3 className="text-sm font-bold text-white uppercase font-mono tracking-wider">
+              <Package className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase font-mono tracking-wider">
                 Production Delivery Archive (.ZIP)
               </h3>
             </div>
             <a
               href={getDownloadPackageUrl(project.id)}
               download
-              className="inline-flex items-center space-x-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-mono font-bold shadow-md transition-all"
+              className="inline-flex items-center space-x-2 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-mono font-bold shadow-sm transition-all"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Download Archive</span>
@@ -173,50 +180,50 @@ export const DeliveryPanel: React.FC<DeliveryPanelProps> = ({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
-            <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800">
-              <span className="text-[10px] font-mono text-slate-500 uppercase block mb-1">
+            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800">
+              <span className="text-xs font-mono text-slate-500 dark:text-slate-400 uppercase block mb-1">
                 Archive Filename
               </span>
-              <span className="text-xs font-mono font-semibold text-slate-200 truncate block">
+              <span className="text-xs font-mono font-semibold text-slate-900 dark:text-slate-200 truncate block">
                 {packageMeta.package_filename}
               </span>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800">
-              <span className="text-[10px] font-mono text-slate-500 uppercase block mb-1">
+            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800">
+              <span className="text-xs font-mono text-slate-500 dark:text-slate-400 uppercase block mb-1">
                 Clean File Count
               </span>
-              <span className="text-xs font-mono font-semibold text-emerald-300">
+              <span className="text-xs font-mono font-semibold text-emerald-700 dark:text-emerald-300">
                 {packageMeta.files_count} files included
               </span>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800">
-              <span className="text-[10px] font-mono text-slate-500 uppercase block mb-1">
+            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800">
+              <span className="text-xs font-mono text-slate-500 dark:text-slate-400 uppercase block mb-1">
                 Archive Size
               </span>
-              <span className="text-xs font-mono font-semibold text-slate-200">
+              <span className="text-xs font-mono font-semibold text-slate-900 dark:text-slate-200">
                 {(packageMeta.package_size_bytes / 1024).toFixed(1)} KB
               </span>
             </div>
           </div>
 
           {/* Cryptographic SHA-256 Checksum */}
-          <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800/90">
+          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800/90">
             <div className="flex items-center justify-between mb-1.5">
-              <span className="text-[10px] font-mono text-slate-400 uppercase tracking-wider flex items-center space-x-1.5">
-                <Lock className="w-3 h-3 text-blue-400" />
+              <span className="text-xs font-mono text-slate-600 dark:text-slate-400 uppercase tracking-wider flex items-center space-x-1.5">
+                <Lock className="w-3 h-3 text-blue-700 dark:text-blue-400" />
                 <span>Cryptographic SHA-256 Hash Checksum</span>
               </span>
-              <span className="text-[10px] font-mono text-emerald-400">Integrity Verified</span>
+              <span className="text-xs font-mono text-emerald-700 dark:text-emerald-400">Integrity Verified</span>
             </div>
             <div className="flex items-center space-x-2">
-              <code className="text-xs font-mono text-blue-300 truncate flex-1 bg-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-800">
+              <code className="text-xs font-mono text-blue-800 dark:text-blue-300 truncate flex-1 bg-white dark:bg-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800">
                 {packageMeta.sha256_checksum}
               </code>
               <button
                 onClick={() => handleCopySha(packageMeta.sha256_checksum)}
-                className="inline-flex items-center space-x-1 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-mono border border-slate-700 transition-colors"
+                className="inline-flex items-center space-x-1 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-mono border border-slate-300 dark:border-slate-700 transition-colors"
                 title="Copy SHA-256 hash"
               >
                 {copiedHash ? (

@@ -62,18 +62,31 @@ export const StartupSequence: React.FC<StartupSequenceProps> = ({
     };
   }, []);
 
-  // When user signs in via GoogleAuthModal while on the 'auth' screen
+  const onCompleteRef = React.useRef(onComplete);
+  onCompleteRef.current = onComplete;
+  const healthInfoRef = React.useRef(healthInfo);
+  healthInfoRef.current = healthInfo;
+
+  // When user signs in via GoogleAuthModal while on the 'init' or 'auth' screen
   useEffect(() => {
-    if (stage === 'auth' && authResult?.authenticated && authResult.user) {
+    if ((stage === 'init' || stage === 'auth') && authResult?.authenticated && authResult.user) {
       setAuthData(authResult);
       setStage('success');
-      const t = setTimeout(() => {
-        setStage('ready');
-        onComplete(authResult, healthInfo);
-      }, 900);
-      return () => clearTimeout(t);
     }
-  }, [authResult, stage, healthInfo, onComplete]);
+  }, [authResult, stage]);
+
+  // Complete transition cleanly once in 'success' stage without self-cancelling timer
+  useEffect(() => {
+    if (stage !== 'success') return;
+    const resolvedAuth = authData || authResult;
+    if (!resolvedAuth?.authenticated || !resolvedAuth.user) return;
+
+    const t = setTimeout(() => {
+      setStage('ready');
+      onCompleteRef.current(resolvedAuth, healthInfoRef.current);
+    }, 450);
+    return () => clearTimeout(t);
+  }, [stage, authData, authResult]);
 
   if (stage === 'ready') return null;
 

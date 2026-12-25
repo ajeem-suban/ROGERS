@@ -165,7 +165,7 @@ export const CommandTerminal: React.FC<CommandTerminalProps> = ({
 
         <div className="tactical-panel border rounded-xl px-4 py-2.5 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <Cpu className="w-4 h-4 text-red-500" />
+            <Cpu className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
             <div>
               <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--rogers-text-muted)]">
                 AI PROVIDER READINESS
@@ -175,7 +175,7 @@ export const CommandTerminal: React.FC<CommandTerminalProps> = ({
               </div>
             </div>
           </div>
-          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-red-600/15 text-red-500 border border-red-600/30">
+          <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-emerald-600/15 text-emerald-700 dark:text-emerald-400 border border-emerald-600/30">
             READY
           </span>
         </div>
@@ -236,22 +236,22 @@ export const CommandTerminal: React.FC<CommandTerminalProps> = ({
 
         <form
           onSubmit={handleCommand}
-          className="flex items-center border-t border-[var(--rogers-border)] px-3 py-2 bg-[var(--rogers-bg)]/40"
+          className="flex items-center gap-2 border-t border-[var(--rogers-border)] px-3 py-2 bg-[var(--rogers-bg)]/40"
         >
-          <ChevronRight className="w-4 h-4 text-red-500 shrink-0 mr-1.5" />
+          <ChevronRight className="w-4 h-4 identity-accent-text shrink-0" />
           <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             disabled={isExecuting}
-            placeholder="Enter directive (e.g. status, projects, dispatch My App | Idea, help)..."
+            placeholder="Enter directive (e.g. status, projects, help)..."
             aria-label="ROGERS command terminal input"
-            className="flex-1 bg-transparent text-xs font-mono focus:outline-none placeholder:text-[var(--rogers-text-muted)]"
+            className="flex-1 min-w-0 bg-transparent text-xs font-mono focus:outline-none placeholder:text-[var(--rogers-text-muted)]"
           />
           <button
             type="submit"
             disabled={isExecuting || !input.trim()}
-            className="px-3 py-1 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-mono font-semibold uppercase disabled:opacity-40 transition-colors"
+            className="shrink-0 px-3 py-1 rounded-md identity-accent-bg text-[11px] font-mono font-semibold uppercase disabled:opacity-40 transition-colors"
           >
             {isExecuting ? 'EXEC...' : 'EXECUTE'}
           </button>

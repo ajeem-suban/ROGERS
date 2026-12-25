@@ -1,0 +1,25 @@
+============================================================
+ROGERS 2.0 TEST SUITE RUNNER
+============================================================
+
+📁 Running: tests/test_all_providers.py
+   PASSED: 5
+   FAILED: 0
+   ERROR: 0
+   ✅ ALL TESTS PASSED
+
+📁 Running: tests/test_ai_communication_manager.py
+   PASSED: 6
+   FAILED: 0
+   ERROR: 0
+   ✅ ALL TESTS PASSED
+
+📁 Running: tests/test_ai_team_routes.py
+   PASSED: 3
+   FAILED: 0
+   ERROR: 0
+   ✅ ALL TESTS PASSED
+
+============================================================
+TEST SUITE RUNNER COMPLETE
+============================================================

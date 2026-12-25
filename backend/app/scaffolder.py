@@ -151,11 +151,14 @@ services:
     environment:
       - DATABASE_URL=postgresql://postgres:postgres@db:5432/{project_slug.replace('-', '_')}
       - REDIS_URL=redis://redis:6379/0
+      - CORS_ORIGINS=http://localhost:3000,http://localhost:5173
     depends_on:
       - db
       - redis
     volumes:
       - ./backend:/app
+    security_opt:
+      - no-new-privileges:true
 
   frontend:
     build:
@@ -167,6 +170,8 @@ services:
       - VITE_API_BASE_URL=http://localhost:8000
     depends_on:
       - backend
+    security_opt:
+      - no-new-privileges:true
 
   db:
     image: pgvector/pgvector:pg16
@@ -178,14 +183,21 @@ services:
       - POSTGRES_DB={project_slug.replace('-', '_')}
     volumes:
       - pgdata:/var/lib/postgresql/data
+    security_opt:
+      - no-new-privileges:true
 
   redis:
     image: redis:7-alpine
     ports:
       - \"6379:6379\"
+    volumes:
+      - redisdata:/data
+    security_opt:
+      - no-new-privileges:true
 
 volumes:
   pgdata:
+  redisdata:
 """
         write_file("docker-compose.yml", docker_compose)
 
@@ -201,7 +213,8 @@ SECRET_KEY=replace_with_a_secure_secret_key_in_production
         write_file(".env.example", env_example)
 
         # 4. backend/app/main.py
-        backend_main = f'''from fastapi import FastAPI
+        backend_main = f'''import os
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI(
@@ -210,12 +223,18 @@ app = FastAPI(
     version="0.1.0"
 )
 
+_allowed_origins = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:5173").split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_allowed_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 @app.get("/api/health")
@@ -269,6 +288,8 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
+RUN useradd --system --uid 10001 --create-home appuser && chown -R appuser:appuser /app
+USER appuser
 EXPOSE 8000
 CMD [\"uvicorn\", \"app.main:app\", \"--host\", \"0.0.0.0\", \"--port\", \"8000\"]
 """

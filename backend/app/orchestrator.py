@@ -14,6 +14,9 @@ from .models import (
 )
 from .providers.base import AIProvider
 from .providers.resolver import get_user_ai_provider
+from .ai.communication_manager import ROGERSAICommunicationManager
+from .ai.context_manager import ProjectContextManager
+from .events import MissionEventBus
 from .storage import ProjectStorage
 
 logger = logging.getLogger("rogers.orchestrator")
@@ -34,6 +37,7 @@ class OrchestratorError(Exception):
 class BlueprintOrchestrator:
     def __init__(self, provider: Optional[AIProvider] = None):
         self.provider = provider
+        self.comm_manager = ROGERSAICommunicationManager(override_provider=provider)
 
     def initialize_project_stages(self, project: Project) -> Project:
         """Ensures all 5 stages exist in the project stage dictionary."""
@@ -110,16 +114,33 @@ class BlueprintOrchestrator:
         project.current_stage = stage_name
         ProjectStorage.save(project)
 
-        context = self._build_context(project, stage_name)
+        MissionEventBus.emit(
+            project_id=project.id,
+            event_type="stage_started",
+            stage=stage_name,
+            message=f"{stage.label} operation started.",
+            agent="architect",
+        )
+
+        context = ProjectContextManager.build_architect_context(
+            project=project,
+            target_stage=stage_name,
+            stage_sequence=STAGE_SEQUENCE,
+            guidance=guidance,
+        )
 
         try:
-            provider = self.provider or get_user_ai_provider(
-                getattr(project, "owner_user_id", None)
+            owner_id = getattr(project, "owner_user_id", None)
+            team_cfg = ROGERSAICommunicationManager.get_effective_team_config(
+                project=project,
+                user_id=owner_id,
             )
+            if self.provider is None and team_cfg is None:
+                self.comm_manager.override_provider = get_user_ai_provider(owner_id)
 
             logger.info(
                 f"Running stage '{stage_name}' for project '{project.name}' "
-                f"with provider {provider.name}"
+                f"via ROGERSAICommunicationManager"
             )
 
             output = await self._synthesize_stage_output(
@@ -127,7 +148,7 @@ class BlueprintOrchestrator:
                 stage_name,
                 context,
                 guidance,
-                provider,
+                self.provider,
             )
 
             stage.output = output
@@ -141,6 +162,13 @@ class BlueprintOrchestrator:
                 self._sync_blueprint_from_stages(project)
 
             ProjectStorage.save(project)
+            MissionEventBus.emit(
+                project_id=project.id,
+                event_type="stage_completed",
+                stage=stage_name,
+                message=f"{stage.label} completed.",
+                agent="architect",
+            )
             return stage
 
         except Exception as e:
@@ -152,6 +180,13 @@ class BlueprintOrchestrator:
             stage.status = "failed"
             stage.updated_at = datetime.now(timezone.utc).isoformat()
             ProjectStorage.save(project)
+            MissionEventBus.emit(
+                project_id=project.id,
+                event_type="stage_failed",
+                stage=stage_name,
+                message=f"{stage.label} failed: {str(e)}",
+                agent="architect",
+            )
 
             raise OrchestratorError(
                 f"Stage '{stage_name}' execution failed: {str(e)}"
@@ -186,6 +221,21 @@ class BlueprintOrchestrator:
             self._sync_blueprint_from_stages(project)
 
         ProjectStorage.save(project)
+        MissionEventBus.emit(
+            project_id=project.id,
+            event_type="stage_approved",
+            stage=stage_name,
+            message=f"{stage.label} approved by operator.",
+            agent="commander",
+        )
+        if idx == len(stage_names) - 1:
+            MissionEventBus.emit(
+                project_id=project.id,
+                event_type="mission_completed",
+                stage="final_validation",
+                message="Engineering blueprint approved and ready for implementation.",
+                agent="commander",
+            )
         return stage
 
     async def modify_stage(
@@ -365,7 +415,7 @@ class BlueprintOrchestrator:
         stage_name: str,
         context: Dict[str, Any],
         guidance: Optional[str],
-        provider: AIProvider,
+        provider: Optional[AIProvider] = None,
     ) -> Dict[str, Any]:
         """Generates structured output for a specific project stage."""
 
@@ -373,9 +423,11 @@ class BlueprintOrchestrator:
         base_bp = project.base_blueprint
 
         if base_bp is None:
-            base_bp = await provider.generate_blueprint(
-                project.name,
-                project.idea,
+            base_bp = await self.comm_manager.request_blueprint(
+                project=project,
+                project_name=project.name,
+                project_idea=project.idea,
+                task_id=f"stage_{stage_name}",
             )
 
             # Cache and persist the original blueprint immediately.

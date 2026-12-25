@@ -41,6 +41,10 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
   const googleClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
   const isConfigured = googleClientId.length > 0;
   const gsiContainerRef = useRef<HTMLDivElement>(null);
+  const onAuthSuccessRef = useRef(onAuthSuccess);
+  onAuthSuccessRef.current = onAuthSuccess;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -73,8 +77,12 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
           setError(null);
           try {
             const auth = await signInWithGoogleToken(response.credential);
-            onAuthSuccess?.(auth);
-            onClose();
+            if (!auth.authenticated || !auth.user) {
+              setError('Google sign-in did not establish an active session.');
+              return;
+            }
+            onAuthSuccessRef.current?.(auth);
+            onCloseRef.current();
           } catch (err: any) {
             setError(err.message || 'Backend Google authentication failed.');
           } finally {
@@ -110,7 +118,7 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
     script.onerror = () =>
       setError('Unable to load Google Identity Services script. Check network connectivity.');
     document.head.appendChild(script);
-  }, [isOpen, isConfigured, googleClientId, onAuthSuccess, onClose]);
+  }, [isOpen, isConfigured, googleClientId]);
 
   if (!isOpen) return null;
 

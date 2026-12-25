@@ -15,7 +15,9 @@ import {
   Plus,
   ExternalLink,
   Palette,
+  Cpu,
 } from 'lucide-react';
+import { AITeamConfigPanel } from './AITeamConfigPanel';
 import {
   addCredential,
   deleteAccount,
@@ -39,7 +41,7 @@ import {
   UserProfilePublic,
 } from '../types';
 
-type TabKey = 'profile' | 'appearance' | 'arsenal' | 'security' | 'preferences';
+type TabKey = 'profile' | 'appearance' | 'arsenal' | 'team' | 'security' | 'preferences';
 
 interface AccountSettingsModalProps {
   isOpen: boolean;
@@ -142,6 +144,7 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
     { key: 'profile', label: 'Operator Profile', icon: <User className="w-3.5 h-3.5" /> },
     { key: 'appearance', label: 'Appearance', icon: <Palette className="w-3.5 h-3.5" /> },
     { key: 'arsenal', label: 'API Arsenal', icon: <KeyRound className="w-3.5 h-3.5" /> },
+    { key: 'team', label: 'AI Team & Modes', icon: <Cpu className="w-3.5 h-3.5" /> },
     { key: 'security', label: 'Security', icon: <Shield className="w-3.5 h-3.5" /> },
     { key: 'preferences', label: 'Preferences', icon: <Sliders className="w-3.5 h-3.5" /> },
   ];
@@ -815,7 +818,10 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
             )
           )}
 
-          {/* D. SECURITY */}
+          {/* D. AI TEAM & OPERATING MODES */}
+          {activeTab === 'team' && <AITeamConfigPanel />}
+
+          {/* E. SECURITY */}
           {activeTab === 'security' && (
             !user ? renderAuthRequiredNotice('Security & Session Controls') : (
               <div className="space-y-5">

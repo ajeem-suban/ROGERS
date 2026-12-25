@@ -1,0 +1,16 @@
+.git/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+frontend/node_modules/
+frontend/dist/
+data/
+generated_projects/
+dist_packages/
+security-reports/
+.env
+.env.*
+!.env.example
+*.zip

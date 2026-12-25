@@ -1,0 +1,28 @@
+services:
+  rogers:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
+    ports:
+      - "${PORT:-8000}:8000"
+    env_file:
+      - .env
+    environment:
+      ROGERS_ENV: ${ROGERS_ENV:-production}
+      ROGERS_REQUIRE_AUTH: ${ROGERS_REQUIRE_AUTH:-true}
+      ROGERS_COOKIE_SECURE: ${ROGERS_COOKIE_SECURE:-true}
+      ROGERS_DATA_DIR: /app/data
+    volumes:
+      - rogers_data:/app/data
+      - rogers_generated:/app/generated_projects
+      - rogers_dist:/app/dist_packages
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+volumes:
+  rogers_data:
+  rogers_generated:
+  rogers_dist:

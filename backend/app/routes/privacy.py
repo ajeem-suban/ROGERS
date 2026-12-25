@@ -119,6 +119,23 @@ async def update_preferences(
         prefs.default_ai_provider = payload.default_ai_provider.strip()
     if payload.default_model is not None:
         prefs.default_model = payload.default_model.strip()
+    if payload.ai_team is not None:
+        from ..ai.communication_manager import ROGERSAICommunicationManager
+        from ..ai.models import AITeamConfig
+        try:
+            team_cfg = AITeamConfig.model_validate(payload.ai_team)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid AI team configuration: {exc}",
+            ) from exc
+        validation = ROGERSAICommunicationManager.validate_team_config(team_cfg, require_verified=False)
+        if not validation.valid:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={"message": "Invalid AI team configuration.", "errors": validation.errors},
+            )
+        prefs.ai_team = team_cfg.model_dump()
     if payload.acknowledge_privacy_notice:
         prefs.privacy_notice_acknowledged_at = datetime.now(timezone.utc).isoformat()
     saved = PreferencesStore.save(prefs)

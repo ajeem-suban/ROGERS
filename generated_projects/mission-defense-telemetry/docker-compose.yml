@@ -8,11 +8,14 @@ services:
     environment:
       - DATABASE_URL=postgresql://postgres:postgres@db:5432/mission_defense_telemetry
       - REDIS_URL=redis://redis:6379/0
+      - CORS_ORIGINS=http://localhost:3000,http://localhost:5173
     depends_on:
       - db
       - redis
     volumes:
       - ./backend:/app
+    security_opt:
+      - no-new-privileges:true
 
   frontend:
     build:
@@ -24,6 +27,8 @@ services:
       - VITE_API_BASE_URL=http://localhost:8000
     depends_on:
       - backend
+    security_opt:
+      - no-new-privileges:true
 
   db:
     image: pgvector/pgvector:pg16
@@ -35,11 +40,18 @@ services:
       - POSTGRES_DB=mission_defense_telemetry
     volumes:
       - pgdata:/var/lib/postgresql/data
+    security_opt:
+      - no-new-privileges:true
 
   redis:
     image: redis:7-alpine
     ports:
       - "6379:6379"
+    volumes:
+      - redisdata:/data
+    security_opt:
+      - no-new-privileges:true
 
 volumes:
   pgdata:
+  redisdata:

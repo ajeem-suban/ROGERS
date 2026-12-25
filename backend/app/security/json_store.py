@@ -31,7 +31,8 @@ def get_file_lock(path: Path) -> threading.RLock:
 def ensure_secure_dir(directory: Path) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     try:
-        os.chmod(directory, 0o700)
+        # 0o700 is intentional owner-only (rwx------) permission for security store directories.
+        os.chmod(directory, 0o700)  # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions
     except OSError:
         pass
 

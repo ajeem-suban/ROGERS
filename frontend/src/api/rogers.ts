@@ -28,18 +28,33 @@ import {
   AuthMeResponse,
   CredentialMetadata,
   CredentialTestResponse,
+  ProviderCapabilityInfo,
   PrivacyDataSummary,
   SupportedProvider,
   UserPreferences,
-  UserProfilePublic
+  UserProfilePublic,
+  AITeamConfig,
+  TeamValidationResult,
+  AICommunicationRecord,
+  MissionEvent,
+  RedSirenIssue,
+  TestRunResponse,
+  RepairIssueResponse
 } from '../types';
 
 const BASE_URL = '/api';
 let inMemoryCsrfToken: string | null = null;
 
 function readCookie(name: string): string | null {
-  const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
-  return match ? decodeURIComponent(match[1]) : null;
+  const prefix = `${name}=`;
+  const parts = document.cookie.split(';');
+  for (const part of parts) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) {
+      return decodeURIComponent(trimmed.slice(prefix.length));
+    }
+  }
+  return null;
 }
 
 export function setCsrfToken(token: string | null): void {
@@ -200,6 +215,70 @@ export async function restoreTask(
   return request<{ message: string; status: string }>(`/projects/${projectId}/tasks/${taskId}/restore`, {
     method: 'POST',
   });
+}
+
+/** Resumes an interrupted or failed task from its last safe checkpoint. */
+export async function resumeTask(
+  projectId: string,
+  taskId: string
+): Promise<TaskImplementationResult> {
+  return request<TaskImplementationResult>(`/projects/${projectId}/tasks/${taskId}/resume`, {
+    method: 'POST',
+  });
+}
+
+/** Retries only the failed step of a task while preserving completed work. */
+export async function retryTaskStep(
+  projectId: string,
+  taskId: string
+): Promise<TaskImplementationResult> {
+  return request<TaskImplementationResult>(`/projects/${projectId}/tasks/${taskId}/retry-step`, {
+    method: 'POST',
+  });
+}
+
+/** Restarts a task after explicit user confirmation; never deletes project files. */
+export async function restartTask(
+  projectId: string,
+  taskId: string,
+  retainFiles: boolean = true
+): Promise<{ project_id: string; task_id: string; status: string; retain_files: boolean; message: string }> {
+  return request(`/projects/${projectId}/tasks/${taskId}/restart`, {
+    method: 'POST',
+    body: JSON.stringify({ confirm: true, retain_files: retainFiles }),
+  });
+}
+
+/** Fetches persisted checkpoint and sanitized execution history for a task. */
+export async function getTaskCheckpoint(
+  projectId: string,
+  taskId: string
+): Promise<{
+  project_id: string;
+  task_id: string;
+  status: string;
+  is_running: boolean;
+  checkpoint: Record<string, any> | null;
+  execution_history: Array<Record<string, any>>;
+  last_error: string | null;
+}> {
+  return request(`/projects/${projectId}/tasks/${taskId}/checkpoint`);
+}
+
+/** Fetches provider rate-limit, cooldown, and token-usage telemetry. */
+export async function getProviderHealth(projectId?: string): Promise<{
+  providers: Array<Record<string, any>>;
+  token_usage: {
+    requests: number;
+    input_tokens: number;
+    output_tokens: number;
+    total_tokens: number;
+    actual_records: number;
+    estimated_records: number;
+  };
+}> {
+  const qs = projectId ? `?project_id=${encodeURIComponent(projectId)}` : '';
+  return request(`/ai/providers/health${qs}`);
 }
 
 /** Packages the scaffolded and verified project into a clean delivery archive. */
@@ -492,6 +571,10 @@ export async function revokeAllSessions(): Promise<{ status: string; revoked_cou
   return res;
 }
 
+export async function getSupportedProviders(): Promise<ProviderCapabilityInfo[]> {
+  return request<ProviderCapabilityInfo[]>('/keys/providers');
+}
+
 export async function listCredentials(): Promise<CredentialMetadata[]> {
   return request<CredentialMetadata[]>('/keys');
 }
@@ -500,7 +583,8 @@ export async function addCredential(
   provider: SupportedProvider,
   label: string,
   apiKey: string,
-  accountId?: string
+  accountId?: string,
+  providerFields?: Record<string, string>
 ): Promise<CredentialMetadata> {
   return request<CredentialMetadata>('/keys', {
     method: 'POST',
@@ -509,19 +593,51 @@ export async function addCredential(
       label,
       api_key: apiKey,
       ...(accountId ? { account_id: accountId } : {}),
+      ...(providerFields && Object.keys(providerFields).length > 0
+        ? { provider_fields: providerFields }
+        : {}),
     }),
   });
 }
 
-export async function testCredential(credentialId: string): Promise<CredentialTestResponse> {
+export async function listCredentialModels(credentialId: string): Promise<{
+  credential_id: string;
+  provider: string;
+  supported: boolean;
+  models: string[];
+  default_model?: string | null;
+  error?: string | null;
+}> {
+  return request(`/keys/${credentialId}/models`);
+}
+
+export async function testCredential(
+  credentialId: string,
+  options?: { verify_model?: boolean; model?: string }
+): Promise<CredentialTestResponse> {
   return request<CredentialTestResponse>(`/keys/${credentialId}/test`, {
     method: 'POST',
+    ...(options ? { body: JSON.stringify(options) } : {}),
+  });
+}
+
+export async function testAllCredentials(
+  options?: { verify_model?: boolean; model?: string }
+): Promise<CredentialTestResponse[]> {
+  return request<CredentialTestResponse[]>('/keys/test-all', {
+    method: 'POST',
+    body: JSON.stringify(options || {}),
   });
 }
 
 export async function updateCredential(
   credentialId: string,
-  payload: { label?: string; api_key?: string; account_id?: string }
+  payload: {
+    label?: string;
+    api_key?: string;
+    account_id?: string;
+    provider_fields?: Record<string, string>;
+  }
 ): Promise<CredentialMetadata> {
   return request<CredentialMetadata>(`/keys/${credentialId}`, {
     method: 'PATCH',
@@ -581,4 +697,174 @@ export async function deleteAccount(deleteOwnedProjects: boolean = true): Promis
   });
   setCsrfToken(null);
   return res;
+}
+
+export async function discoverOllamaModels(): Promise<{
+  available: boolean;
+  base_url: string;
+  models: string[];
+  error?: string;
+}> {
+  return request('/ai/ollama/models');
+}
+
+export async function getAiTeam(): Promise<{ configured: boolean; team: AITeamConfig | null }> {
+  return request('/ai/team');
+}
+
+export async function saveAiTeam(team: AITeamConfig): Promise<{
+  team: AITeamConfig;
+  validation: TeamValidationResult;
+}> {
+  return request('/ai/team', {
+    method: 'PUT',
+    body: JSON.stringify(team),
+  });
+}
+
+export async function validateAiTeam(team: AITeamConfig): Promise<TeamValidationResult> {
+  return request('/ai/team/validate', {
+    method: 'POST',
+    body: JSON.stringify(team),
+  });
+}
+
+export async function verifyAiTeam(team: AITeamConfig): Promise<{
+  team: AITeamConfig;
+  validation: TeamValidationResult;
+}> {
+  return request('/ai/team/verify', {
+    method: 'POST',
+    body: JSON.stringify(team),
+  });
+}
+
+export async function getProjectAiCommunications(projectId: string): Promise<{
+  project_id: string;
+  ai_team_config: AITeamConfig | null;
+  communications: AICommunicationRecord[];
+}> {
+  return request(`/projects/${projectId}/ai/communications`);
+}
+
+export async function setProjectAiTeam(projectId: string, team: AITeamConfig): Promise<{
+  project_id: string;
+  ai_team_config: AITeamConfig;
+  validation: TeamValidationResult;
+}> {
+  return request(`/projects/${projectId}/ai/team`, {
+    method: 'PUT',
+    body: JSON.stringify(team),
+  });
+}
+
+// ─── Real-Time Mission Events & Red Siren API ────────────────────────────────
+
+export function getProjectEventStreamUrl(projectId: string): string {
+  return `${BASE_URL}/projects/${projectId}/events`;
+}
+
+export async function pollProjectEvents(projectId: string, afterSeq: number = 0): Promise<MissionEvent[]> {
+  return request<MissionEvent[]>(`/projects/${projectId}/events/poll?after_seq=${afterSeq}`);
+}
+
+export async function listProjectIssues(projectId: string): Promise<RedSirenIssue[]> {
+  return request<RedSirenIssue[]>(`/projects/${projectId}/issues`);
+}
+
+export async function runProjectTests(projectId: string): Promise<TestRunResponse> {
+  return request<TestRunResponse>(`/projects/${projectId}/test-run`, {
+    method: 'POST',
+  });
+}
+
+export async function repairProjectIssue(projectId: string, issueId: string): Promise<RepairIssueResponse> {
+  return request<RepairIssueResponse>(`/projects/${projectId}/issues/${issueId}/repair`, {
+    method: 'POST',
+  });
+}
+
+// ─── ROGERS 2.0: Avengers Multi-Agent API ────────────────────────────────────
+
+export async function getAvengersRoster(): Promise<{ agents: import('../types').AvengerIdentitySpec[] }> {
+  return request('/avengers/roster');
+}
+
+export async function getAvengersStatus(projectId: string): Promise<import('../types').AvengersWorkflowState> {
+  return request(`/projects/${projectId}/avengers/status`);
+}
+
+export async function runAvengersWorkflow(
+  projectId: string,
+  payload: {
+    task_type?: import('../types').AvengersTaskType;
+    guidance?: string;
+    max_repair_attempts?: number;
+    authorize_elevated_infra?: boolean;
+  } = {}
+): Promise<import('../types').AvengersWorkflowState> {
+  return request(`/projects/${projectId}/avengers/run`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function approveAvengersStep(
+  projectId: string,
+  payload: { step_id: string; approved: boolean; notes?: string; authorize_elevated_infra?: boolean }
+): Promise<import('../types').AvengersWorkflowState> {
+  return request(`/projects/${projectId}/avengers/approve`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function cancelAvengersWorkflow(projectId: string): Promise<import('../types').AvengersWorkflowState> {
+  return request(`/projects/${projectId}/avengers/cancel`, {
+    method: 'POST',
+  });
+}
+
+// ─── ROGERS 2.0: Delivery Guide, Versions & Post-Delivery Bug Support ────────
+
+export async function getProjectInstallGuide(
+  projectId: string,
+  version?: string
+): Promise<{ project_id: string; project_name: string; version: string; steps: Array<Record<string, any>> }> {
+  const qs = version ? `?version=${encodeURIComponent(version)}` : '';
+  return request(`/projects/${projectId}/delivery/install-guide${qs}`);
+}
+
+export async function listDeliveryVersions(
+  projectId: string
+): Promise<{ project_id: string; versions: Array<Record<string, any>> }> {
+  return request(`/projects/${projectId}/delivery/versions`);
+}
+
+export async function listBugReports(
+  projectId: string
+): Promise<{ project_id: string; bug_reports: Array<Record<string, any>> }> {
+  return request(`/projects/${projectId}/support/bugs`);
+}
+
+export async function submitBugReport(
+  projectId: string,
+  payload: {
+    version?: string;
+    category: string;
+    description: string;
+    error_message?: string;
+    logs?: string;
+    os_info?: string;
+    runtime_versions?: string;
+    failed_step?: string;
+    command_executed?: string;
+    reproduction_steps?: string;
+    auto_repair?: boolean;
+  }
+): Promise<Record<string, any>> {
+  return request(`/projects/${projectId}/support/bugs`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
 }

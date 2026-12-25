@@ -125,4 +125,122 @@ describe('StartupSequence', () => {
     expect(screen.getByText('STANDBY / OFFLINE')).toBeInTheDocument();
     expect(screen.getByText('unknown')).toBeInTheDocument();
   });
+
+  it('automatically transitions to dashboard after Google OAuth succeeds without manual refresh', async () => {
+    vi.mocked(getSystemHealth).mockResolvedValue(healthResponse);
+    vi.mocked(getAuthMe).mockResolvedValue(unauthenticatedResponse);
+    const onComplete = vi.fn();
+    const authenticatedPayload: AuthMeResponse = {
+      authenticated: true,
+      google_configured: true,
+      user: {
+        id: 'user-1',
+        email: 'steve@rogers.dev',
+        display_name: 'Steve Rogers',
+        status: 'active',
+        connected_providers: [],
+        created_at: new Date().toISOString(),
+        last_login_at: new Date().toISOString(),
+      },
+      csrf_token: 'csrf-123',
+    };
+
+    const { rerender } = render(
+      <StartupSequence
+        onComplete={(a, h) => onComplete(a, h)}
+        onOpenGoogleAuth={vi.fn()}
+        authResult={null}
+      />
+    );
+
+    await screen.findByText('OPERATOR AUTHENTICATION');
+
+    // Simulate GoogleAuthModal completing and parent re-rendering with new inline onComplete ref
+    rerender(
+      <StartupSequence
+        onComplete={(a, h) => onComplete(a, h)}
+        onOpenGoogleAuth={vi.fn()}
+        authResult={authenticatedPayload}
+      />
+    );
+
+    expect(await screen.findByText('CLEARANCE GRANTED')).toBeInTheDocument();
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 550));
+    });
+
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(onComplete).toHaveBeenCalledWith(authenticatedPayload, {
+      status: 'healthy',
+      active_provider: 'ollama',
+    });
+  });
+
+  it('remains on authentication screen if authResult is not authenticated', async () => {
+    vi.mocked(getSystemHealth).mockResolvedValue(healthResponse);
+    vi.mocked(getAuthMe).mockResolvedValue(unauthenticatedResponse);
+    const onComplete = vi.fn();
+
+    const { rerender } = render(
+      <StartupSequence
+        onComplete={onComplete}
+        onOpenGoogleAuth={vi.fn()}
+        authResult={null}
+      />
+    );
+
+    await screen.findByText('OPERATOR AUTHENTICATION');
+
+    rerender(
+      <StartupSequence
+        onComplete={onComplete}
+        onOpenGoogleAuth={vi.fn()}
+        authResult={{ authenticated: false, google_configured: true, user: null }}
+      />
+    );
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 550));
+    });
+
+    expect(onComplete).not.toHaveBeenCalled();
+    expect(screen.getByText('OPERATOR AUTHENTICATION')).toBeInTheDocument();
+  });
+
+  it('auto-completes immediately when existing session is valid on mount', async () => {
+    const existingAuth: AuthMeResponse = {
+      authenticated: true,
+      google_configured: true,
+      user: {
+        id: 'user-2',
+        email: 'tony@stark.dev',
+        display_name: 'Tony Stark',
+        status: 'active',
+        connected_providers: [],
+        created_at: new Date().toISOString(),
+        last_login_at: new Date().toISOString(),
+      },
+    };
+    vi.mocked(getSystemHealth).mockResolvedValue(healthResponse);
+    vi.mocked(getAuthMe).mockResolvedValue(existingAuth);
+    const onComplete = vi.fn();
+
+    render(
+      <StartupSequence
+        onComplete={onComplete}
+        onOpenGoogleAuth={vi.fn()}
+        authResult={null}
+      />
+    );
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+    });
+
+    expect(onComplete).toHaveBeenCalledWith(existingAuth, {
+      status: 'healthy',
+      active_provider: 'ollama',
+    });
+  });
 });

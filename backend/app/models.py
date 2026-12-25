@@ -19,7 +19,7 @@ class Architecture(BaseModel):
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 from .implementation.models import TaskImplementationResult
-from .delivery.models import DeliveryPackageMetadata
+from .delivery.models import DeliveryPackageMetadata, DeliveryVersionRecord
 from .git.models import PublishingHistoryEntry
 
 
@@ -31,9 +31,11 @@ class DevelopmentTask(BaseModel):
     depends_on: List[str] = Field(default_factory=list, description="IDs of prerequisite tasks that must pass before this task")
     status: str = Field(
         default="pending", 
-        description="Task implementation status: pending, inspecting, implementing, validating, testing, repairing, completed, verified, failed"
+        description="Task implementation status: pending, queued, in_progress, interrupted, failed, recovering, completed, verified"
     )
     implementation_result: Optional[TaskImplementationResult] = Field(default=None, description="Result of code implementation")
+    checkpoint: Optional[Dict[str, Any]] = Field(default=None, description="Persisted execution checkpoint for safe resume/retry")
+    execution_history: List[Dict[str, Any]] = Field(default_factory=list, description="Chronological sanitized execution, retry, and recovery history")
 
     @model_validator(mode="after")
     def ensure_id(self) -> "DevelopmentTask":
@@ -91,9 +93,13 @@ class Project(BaseModel):
     description="Cached original AI-generated blueprint used across stages"
 )
     package_metadata: Optional[DeliveryPackageMetadata] = Field(default=None, description="Latest delivery package metadata")
+    package_versions: List[DeliveryVersionRecord] = Field(default_factory=list, description="Versioned delivery archive history")
+    bug_reports: List[Dict[str, Any]] = Field(default_factory=list, description="Post-delivery bug reports and triage records")
     publishing_history: List[PublishingHistoryEntry] = Field(default_factory=list, description="Audit log of Git publishing operations")
     mission_state: Optional[Dict[str, Any]] = Field(default=None, description="Slice 7 autonomous mission execution state")
     deployment_state: Optional[Dict[str, Any]] = Field(default=None, description="Slice 9 deployment state and history")
+    ai_team_config: Optional[Dict[str, Any]] = Field(default=None, description="Per-project AI team and operating mode configuration")
+    ai_communications: List[Dict[str, Any]] = Field(default_factory=list, description="Structured AI-to-AI communication history")
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     updated_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
