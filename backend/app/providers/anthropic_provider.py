@@ -6,6 +6,8 @@ import httpx
 
 from .ollama_provider import extract_json_object
 from .structured_base import StructuredJSONProvider
+from ..ai.rate_limits import ProviderRateLimitManager, classify_provider_error
+from ..ai.token_budget import ContextBudgetManager
 
 
 class AnthropicProvider(StructuredJSONProvider):
@@ -70,17 +72,57 @@ class AnthropicProvider(StructuredJSONProvider):
                         continue
                     raise
 
-                if response.status_code in (429, 500, 502, 503, 504, 529) and attempt < self.max_retries:
-                    await asyncio.sleep(0.75 * (attempt + 1))
-                    continue
+                resp_headers = dict(getattr(response, "headers", None) or {})
+                scope_uid = getattr(self, "_user_id", None)
+                ProviderRateLimitManager.update_from_headers(
+                    self.provider_id,
+                    self.model,
+                    resp_headers,
+                    user_id=scope_uid,
+                    mark_success=(response.status_code == 200),
+                )
+
+                if response.status_code in (429, 500, 502, 503, 504, 529):
+                    classified = classify_provider_error(
+                        provider_id=self.provider_id,
+                        status_code=response.status_code,
+                        body_text=response.text[:1000],
+                        headers=resp_headers,
+                        secrets=[self.api_key],
+                    )
+                    ProviderRateLimitManager.record_error(
+                        self.provider_id, self.model, classified, user_id=scope_uid
+                    )
+                    if response.status_code == 429 and (
+                        not classified.retryable or classified.should_reduce_context
+                    ):
+                        break
+                    if attempt < self.max_retries:
+                        delay = (
+                            min(classified.retry_after_seconds, 5.0)
+                            if classified.retry_after_seconds is not None
+                            else 0.75 * (attempt + 1)
+                        )
+                        await asyncio.sleep(max(0.1, delay))
+                        continue
                 break
 
             if response is None:
                 raise RuntimeError(f"Anthropic request failed: {last_exc}")
 
             if response.status_code != 200:
+                classified = classify_provider_error(
+                    provider_id=self.provider_id,
+                    status_code=response.status_code,
+                    body_text=response.text[:1000],
+                    headers=dict(getattr(response, "headers", None) or {}),
+                    secrets=[self.api_key],
+                )
+                ProviderRateLimitManager.record_error(
+                    self.provider_id, self.model, classified, user_id=getattr(self, "_user_id", None)
+                )
                 raise RuntimeError(
-                    f"Anthropic API error ({response.status_code}): {response.text[:1000]}"
+                    f"Anthropic API error ({response.status_code}): {classified.sanitized_message}"
                 )
 
             result = response.json()

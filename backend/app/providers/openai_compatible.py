@@ -109,10 +109,12 @@ class OpenAICompatibleProvider(AIProvider):
                     continue
 
                 resp_headers = dict(getattr(response, "headers", None) or {})
+                scope_uid = getattr(self, "_user_id", None)
                 ProviderRateLimitManager.update_from_headers(
                     self.provider_id,
                     self.model,
                     resp_headers,
+                    user_id=scope_uid,
                     mark_success=(response.status_code == 200),
                 )
 
@@ -124,7 +126,9 @@ class OpenAICompatibleProvider(AIProvider):
                         headers=resp_headers,
                         secrets=[self.api_key],
                     )
-                    ProviderRateLimitManager.record_error(self.provider_id, self.model, classified)
+                    ProviderRateLimitManager.record_error(
+                        self.provider_id, self.model, classified, user_id=scope_uid
+                    )
                     # Do NOT blindly retry unchanged requests on TPM exhaustion or daily quota
                     if response.status_code == 429 and (
                         not classified.retryable or classified.should_reduce_context
@@ -147,7 +151,9 @@ class OpenAICompatibleProvider(AIProvider):
                         headers=resp_headers,
                         secrets=[self.api_key],
                     )
-                    ProviderRateLimitManager.record_error(self.provider_id, self.model, classified)
+                    ProviderRateLimitManager.record_error(
+                        self.provider_id, self.model, classified, user_id=scope_uid
+                    )
                     break
 
                 break
@@ -163,7 +169,9 @@ class OpenAICompatibleProvider(AIProvider):
                     headers=dict(getattr(response, "headers", None) or {}),
                     secrets=[self.api_key],
                 )
-                ProviderRateLimitManager.record_error(self.provider_id, self.model, classified)
+                ProviderRateLimitManager.record_error(
+                    self.provider_id, self.model, classified, user_id=getattr(self, "_user_id", None)
+                )
                 raise RuntimeError(
                     f"{self.provider_name} API error "
                     f"({response.status_code}): {classified.sanitized_message}"

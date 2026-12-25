@@ -485,6 +485,11 @@ class ROGERSAICommunicationManager:
         )
 
         # Pre-flight ContextBudgetManager check + automatic compaction before HTTP dispatch
+        if user_id:
+            try:
+                setattr(provider, "_user_id", user_id)
+            except Exception:
+                pass
         pid_check = getattr(provider, "provider_id", getattr(provider, "name", "custom"))
         mid_check = getattr(provider, "model_id", "default")
         lim_rec = ProviderRateLimitManager.get_record(pid_check, mid_check, user_id=user_id)

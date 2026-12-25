@@ -143,10 +143,12 @@ class CloudflareProvider(StructuredJSONProvider):
                         raise
 
                     resp_headers = dict(getattr(response, "headers", None) or {})
+                    scope_uid = getattr(self, "_user_id", None)
                     ProviderRateLimitManager.update_from_headers(
                         self.provider_id,
                         self.model,
                         resp_headers,
+                        user_id=scope_uid,
                         mark_success=(response.status_code == 200),
                     )
                     if response.status_code in (429, 500, 502, 503, 504):
@@ -157,7 +159,9 @@ class CloudflareProvider(StructuredJSONProvider):
                             headers=resp_headers,
                             secrets=[self.api_key, self.account_id],
                         )
-                        ProviderRateLimitManager.record_error(self.provider_id, self.model, classified)
+                        ProviderRateLimitManager.record_error(
+                            self.provider_id, self.model, classified, user_id=scope_uid
+                        )
                         if response.status_code == 429 and (
                             not classified.retryable or classified.should_reduce_context
                         ):
@@ -183,7 +187,9 @@ class CloudflareProvider(StructuredJSONProvider):
                         headers=dict(getattr(response, "headers", None) or {}),
                         secrets=[self.api_key, self.account_id],
                     )
-                    ProviderRateLimitManager.record_error(self.provider_id, self.model, classified)
+                    ProviderRateLimitManager.record_error(
+                        self.provider_id, self.model, classified, user_id=getattr(self, "_user_id", None)
+                    )
                     raise RuntimeError(
                         f"Cloudflare API error ({response.status_code}): {classified.sanitized_message}"
                     )

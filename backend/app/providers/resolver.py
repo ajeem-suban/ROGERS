@@ -122,7 +122,12 @@ def resolve_provider(
             raise ProviderConfigurationError(
                 f"The saved {pid} credential is invalid."
             )
-        return _instantiate_cloud_provider(pid, api_key, clean_model, account_id)
+        inst = _instantiate_cloud_provider(pid, api_key, clean_model, account_id)
+        try:
+            setattr(inst, "_user_id", user_id)
+        except Exception:
+            pass
+        return inst
 
     if not allow_env_fallback:
         raise ProviderConfigurationError(

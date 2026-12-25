@@ -734,13 +734,63 @@ class TaskImplementationService:
             )
 
             target_task.implementation_result = result
+            now_iso = datetime.now(timezone.utc).isoformat()
+            cp = dict(target_task.checkpoint or {})
+            cp.update(
+                {
+                    "mission_id": project.id,
+                    "task_id": target_task.id,
+                    "status": target_task.status,
+                    "current_step": "verified" if is_verified else ("completed" if overall_status == "success" else "failed"),
+                    "generated_files": list(dict.fromkeys(list(cp.get("generated_files") or []) + files_changed)),
+                    "last_successful_checkpoint": now_iso if overall_status == "success" else cp.get("last_successful_checkpoint"),
+                    "last_sanitized_error": None if overall_status == "success" else (validation.error or (test_result.failure_summary if test_result else None)),
+                    "updated_at": now_iso,
+                }
+            )
+            target_task.checkpoint = cp
+            hist = list(target_task.execution_history or [])
+            hist.append(
+                {
+                    "timestamp": now_iso,
+                    "event": "task_completed" if overall_status == "success" else "task_failed",
+                    "status": target_task.status,
+                    "message": result.summary[:300],
+                }
+            )
+            target_task.execution_history = hist[-50:]
             ProjectStorage.save(project)
             return result
 
         except Exception as e:
+            from ..ai.rate_limits import sanitize_provider_message
+            safe_err = sanitize_provider_message(str(e))
+            now_iso = datetime.now(timezone.utc).isoformat()
             target_task.status = "failed"
+            cp = dict(target_task.checkpoint or {})
+            cp.update(
+                {
+                    "mission_id": project.id,
+                    "task_id": target_task.id,
+                    "status": "failed",
+                    "current_step": "aborted",
+                    "last_sanitized_error": safe_err,
+                    "updated_at": now_iso,
+                }
+            )
+            target_task.checkpoint = cp
+            hist = list(target_task.execution_history or [])
+            hist.append(
+                {
+                    "timestamp": now_iso,
+                    "event": "task_failed",
+                    "status": "failed",
+                    "message": safe_err[:300],
+                }
+            )
+            target_task.execution_history = hist[-50:]
             ProjectStorage.save(project)
-            log("VERIFY", f"Mission aborted: {str(e)}", level="error")
+            log("VERIFY", f"Mission aborted: {safe_err}", level="error")
             if isinstance(e, PathSecurityError):
                 raise
-            raise TaskImplementationError(f"Task implementation error: {str(e)}") from e
+            raise TaskImplementationError(f"Task implementation error: {safe_err}") from e
