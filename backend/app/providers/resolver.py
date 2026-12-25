@@ -200,7 +200,7 @@ def get_user_ai_provider(user_id: Optional[str]) -> AIProvider:
         if stored_provider in CLOUD_INFERENCE_PROVIDERS:
             return resolve_provider(
                 provider_id=stored_provider,
-                model=requested_model or selected.model,
+                model=requested_model or "default",
                 user_id=user_id,
                 allow_env_fallback=False,
             )

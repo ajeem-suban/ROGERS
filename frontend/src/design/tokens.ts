@@ -271,6 +271,18 @@ export const WORKSPACE_THEMES: Record<WorkspaceId, WorkspaceTheme> = {
     accentTextClass: 'text-blue-900 dark:text-blue-300',
     borderClass: 'border-slate-200 dark:border-slate-700',
   },
+  ai_verification: {
+    id: 'ai_verification',
+    label: 'AI Verification',
+    shortLabel: 'Verification',
+    subtitle: 'Provider credential diagnostics, model response checks & core role readiness',
+    surfaceClass: 'glass-panel',
+    pageBgClass: 'from-slate-50 via-blue-50/35 to-slate-100',
+    darkPageBgClass: 'from-slate-950 via-slate-900 to-blue-950/40',
+    accentBadgeClass: 'bg-blue-700 text-white',
+    accentTextClass: 'text-blue-800 dark:text-blue-300',
+    borderClass: 'border-blue-200 dark:border-blue-800/50',
+  },
   ai_team: {
     id: 'ai_team',
     label: 'AI Team & Divisions',

@@ -6,6 +6,7 @@ import {
   ShieldAlert,
   Hammer,
   Activity,
+  ShieldCheck,
   Users,
   FolderArchive,
   Settings,
@@ -87,6 +88,13 @@ export const CommandNavigation: React.FC<CommandNavigationProps> = ({
       group: 'operations',
       icon: Activity,
       accent: 'text-purple-700 dark:text-purple-400',
+    },
+    {
+      id: 'ai_verification',
+      label: 'AI Verification',
+      group: 'operations',
+      icon: ShieldCheck,
+      accent: 'text-blue-700 dark:text-blue-400',
     },
     {
       id: 'ai_team',

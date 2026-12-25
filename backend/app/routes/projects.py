@@ -275,10 +275,17 @@ async def delete_project(project_id: str):
 
 @router.post("/{project_id}/tasks/{task_id}/implement", response_model=TaskImplementationResult)
 async def implement_task(project_id: str, task_id: str):
+    from ..ai.checkpointing import TaskExecutionGuard
+
     project = ProjectStorage.get_by_id(project_id)
     if not project:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
 
+    if not TaskExecutionGuard.acquire(project.id, task_id):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Task '{task_id}' is already executing.",
+        )
     service = TaskImplementationService()
     try:
         result = await service.implement_task(project, task_id)
@@ -287,6 +294,181 @@ async def implement_task(project_id: str, task_id: str):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except TaskImplementationError as e:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+    finally:
+        TaskExecutionGuard.release(project.id, task_id)
+
+
+def _find_project_task(project: Project, task_id: str):
+    if project.blueprint and project.blueprint.development_tasks:
+        for t in project.blueprint.development_tasks:
+            if t.id == task_id or t.title.lower() == task_id.lower():
+                return t
+    return None
+
+
+@router.get("/{project_id}/tasks/{task_id}/checkpoint")
+async def get_task_checkpoint(project_id: str, task_id: str):
+    """Returns persisted task checkpoint, state, and sanitized execution history."""
+    from ..ai.checkpointing import TaskExecutionGuard
+
+    project = ProjectStorage.get_by_id(project_id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
+    task = _find_project_task(project, task_id)
+    if not task:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Task '{task_id}' not found.")
+    return {
+        "project_id": project.id,
+        "task_id": task.id,
+        "status": task.status,
+        "is_running": TaskExecutionGuard.is_running(project.id, task.id or task_id),
+        "checkpoint": task.checkpoint,
+        "execution_history": task.execution_history[-50:],
+        "last_error": (
+            (task.checkpoint or {}).get("last_sanitized_error")
+            or (
+                task.implementation_result.validation.error
+                if task.implementation_result and task.implementation_result.validation
+                else None
+            )
+        ),
+    }
+
+
+@router.post("/{project_id}/tasks/{task_id}/resume", response_model=TaskImplementationResult)
+async def resume_task(project_id: str, task_id: str):
+    """Resumes an interrupted or failed task from its last safe checkpoint without deleting completed files."""
+    from datetime import datetime, timezone
+    from ..ai.checkpointing import (
+        TaskExecutionGuard,
+        compute_file_checksums,
+        validate_state_transition,
+        InvalidStateTransitionError,
+    )
+
+    project = ProjectStorage.get_by_id(project_id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
+    task = _find_project_task(project, task_id)
+    if not task:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Task '{task_id}' not found.")
+
+    if not TaskExecutionGuard.acquire(project.id, task.id or task_id):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Task '{task_id}' is already executing.")
+
+    now = datetime.now(timezone.utc).isoformat()
+    try:
+        try:
+            task.status = validate_state_transition(task.status, "recovering")
+        except InvalidStateTransitionError as exc:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+        project_dir = resolve_project_dir(project)
+        existing_files = list((task.checkpoint or {}).get("generated_files") or [])
+        if task.implementation_result and task.implementation_result.files_changed:
+            existing_files = list(dict.fromkeys(existing_files + task.implementation_result.files_changed))
+        checksums = compute_file_checksums(project_dir, existing_files)
+
+        cp = dict(task.checkpoint or {})
+        cp.update(
+            {
+                "mission_id": project.id,
+                "task_id": task.id,
+                "execution_id": uuid.uuid4().hex[:12],
+                "status": "recovering",
+                "current_step": "resuming_from_checkpoint",
+                "generated_files": existing_files,
+                "file_checksums": checksums,
+                "retry_count": int(cp.get("retry_count", 0)) + 1,
+                "updated_at": now,
+            }
+        )
+        task.checkpoint = cp
+        task.execution_history.append(
+            {
+                "timestamp": now,
+                "event": "task_resumed",
+                "status": "recovering",
+                "message": f"Resuming from checkpoint with {len(existing_files)} preserved file(s).",
+            }
+        )
+        ProjectStorage.save(project)
+
+        service = TaskImplementationService()
+        result = await service.implement_task(project, task.id or task_id)
+        return result
+    except PathSecurityError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except TaskImplementationError as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+    finally:
+        TaskExecutionGuard.release(project.id, task.id or task_id)
+
+
+@router.post("/{project_id}/tasks/{task_id}/retry-step", response_model=TaskImplementationResult)
+async def retry_task_step(project_id: str, task_id: str):
+    """Retries only the failed step of a task while preserving earlier completed artifacts."""
+    return await resume_task(project_id, task_id)
+
+
+@router.post("/{project_id}/tasks/{task_id}/restart")
+async def restart_task(project_id: str, task_id: str, payload: Optional[dict] = None):
+    """Resets a task for a fresh run. Requires explicit confirmation (`confirm: true`)."""
+    from datetime import datetime, timezone
+    from ..ai.checkpointing import TaskExecutionGuard
+
+    if not payload or payload.get("confirm") is not True:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Explicit confirmation (confirm: true) is required to restart a task.",
+        )
+
+    project = ProjectStorage.get_by_id(project_id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
+    task = _find_project_task(project, task_id)
+    if not task:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Task '{task_id}' not found.")
+    if TaskExecutionGuard.is_running(project.id, task.id or task_id):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Cannot restart a task while it is running.")
+
+    retain_files = bool(payload.get("retain_files", True))
+    now = datetime.now(timezone.utc).isoformat()
+    task.status = "pending"
+    task.checkpoint = {
+        "mission_id": project.id,
+        "task_id": task.id,
+        "execution_id": uuid.uuid4().hex[:12],
+        "status": "pending",
+        "current_step": "restarted",
+        "completed_subtasks": [],
+        "pending_subtasks": [],
+        "generated_files": (
+            list(task.implementation_result.files_changed)
+            if retain_files and task.implementation_result
+            else []
+        ),
+        "file_checksums": {},
+        "retry_count": 0,
+        "last_sanitized_error": None,
+        "updated_at": now,
+    }
+    task.execution_history.append(
+        {
+            "timestamp": now,
+            "event": "task_restarted",
+            "status": "pending",
+            "message": f"Task restarted by user (retain_files={retain_files}). No project files were deleted.",
+        }
+    )
+    ProjectStorage.save(project)
+    return {
+        "project_id": project.id,
+        "task_id": task.id,
+        "status": "pending",
+        "retain_files": retain_files,
+        "message": "Task reset to pending. Existing project files were preserved.",
+    }
 
 
 @router.post("/{project_id}/tasks/{task_id}/restore")

@@ -96,12 +96,39 @@ class CredentialCreateRequest(BaseModel):
     label: str = Field(..., min_length=1, max_length=80)
     api_key: str = Field(..., min_length=1, max_length=512)
     account_id: Optional[str] = Field(default=None, max_length=128)
+    provider_fields: Optional[Dict[str, str]] = Field(
+        default=None,
+        description="Optional provider-specific key-value metadata (e.g. base_url, organization_id). Encrypted at rest.",
+    )
 
 
 class CredentialUpdateRequest(BaseModel):
     label: Optional[str] = Field(default=None, min_length=1, max_length=80)
     api_key: Optional[str] = Field(default=None, max_length=512)
     account_id: Optional[str] = Field(default=None, max_length=128)
+    provider_fields: Optional[Dict[str, str]] = Field(default=None)
+
+
+VerificationDiagnostic = Literal[
+    "authentication_successful",
+    "model_response_successful",
+    "invalid_credentials",
+    "quota_exceeded",
+    "model_unavailable",
+    "network_failure",
+    "provider_error",
+    "unsupported",
+]
+
+
+class CredentialVerificationRecord(BaseModel):
+    tested_at: str
+    verification_status: Literal["accepted", "rejected", "unknown"]
+    diagnostic_code: VerificationDiagnostic = "provider_error"
+    check_type: Literal["auth", "model"] = "auth"
+    model_id: Optional[str] = None
+    response_time_ms: Optional[int] = None
+    message: str
 
 
 class CredentialMetadata(BaseModel):
@@ -110,16 +137,32 @@ class CredentialMetadata(BaseModel):
     label: str
     masked_key: str
     has_account_id: bool = False
+    provider_field_keys: List[str] = Field(default_factory=list)
     key_version: int = 1
     created_at: str
     updated_at: str
     last_tested_at: Optional[str] = None
+    last_verification_status: Optional[Literal["accepted", "rejected", "unknown"]] = None
+    last_diagnostic_code: Optional[VerificationDiagnostic] = None
+    last_verification_message: Optional[str] = None
+    last_verified_model: Optional[str] = None
+    last_response_time_ms: Optional[int] = None
+    verification_history: List[CredentialVerificationRecord] = Field(default_factory=list)
+
+
+class CredentialTestRequest(BaseModel):
+    verify_model: bool = False
+    model: Optional[str] = Field(default=None, max_length=160)
 
 
 class CredentialTestResponse(BaseModel):
     credential_id: str
     provider: str
     verification_status: Literal["accepted", "rejected", "unknown"]
+    diagnostic_code: VerificationDiagnostic = "provider_error"
+    check_type: Literal["auth", "model"] = "auth"
+    model_id: Optional[str] = None
+    response_time_ms: Optional[int] = None
     valid_format: bool
     message: str
     tested_at: str

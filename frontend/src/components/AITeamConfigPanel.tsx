@@ -21,7 +21,10 @@ import {
   OperatingMode,
   RoleAssignment,
   TeamValidationResult,
+  UserProfilePublic,
+  WorkspaceId,
 } from '../types';
+import { OnlineProviderPanel } from './OnlineProviderPanel';
 
 const INFERENCE_PROVIDERS: { value: string; label: string; isLocal: boolean }[] = [
   { value: 'ollama', label: 'Ollama (Local)', isLocal: true },
@@ -33,6 +36,38 @@ const INFERENCE_PROVIDERS: { value: string; label: string; isLocal: boolean }[] 
   { value: 'cloudflare', label: 'Cloudflare Workers AI', isLocal: false },
   { value: 'huggingface', label: 'Hugging Face', isLocal: false },
 ];
+
+const DEFAULT_MODELS_BY_PROVIDER: Record<string, string> = {
+  ollama: 'qwen3:4b',
+  openai: 'gpt-4o-mini',
+  gemini: 'gemini-2.5-flash',
+  anthropic: 'claude-3-5-haiku-latest',
+  groq: 'llama-3.1-8b-instant',
+  openrouter: 'openai/gpt-4o-mini',
+  cloudflare: '@cf/meta/llama-3.1-8b-instruct',
+  huggingface: 'meta-llama/Meta-Llama-3-8B-Instruct',
+};
+
+const DEFAULT_ONLINE_ROLES: Record<string, { provider_id: string; model_id: string }> = {
+  architect: { provider_id: 'openai', model_id: 'gpt-4o-mini' },
+  developer: { provider_id: 'gemini', model_id: 'gemini-2.5-flash' },
+  reviewer: { provider_id: 'anthropic', model_id: 'claude-3-5-haiku-latest' },
+};
+
+const DEFAULT_LOCAL_ROLES: Record<string, string> = {
+  architect: 'qwen3:4b',
+  developer: 'qwen2.5-coder:7b',
+  reviewer: 'llama3.2:3b',
+};
+
+function looksLikeOllamaTag(modelId: string): boolean {
+  const lower = (modelId || '').trim().toLowerCase();
+  if (!lower || lower.startsWith('@cf/')) return false;
+  if (!lower.includes(':')) return false;
+  return !['free', 'beta', 'latest', 'exacto', 'nitro', 'floor', 'extended', 'thinking'].some((t) =>
+    lower.includes(t)
+  );
+}
 
 const DEFAULT_TEAM: AITeamConfig = {
   operating_mode: 'local',
@@ -58,7 +93,17 @@ const CORE_ROLE_LABELS: { role: AIRole; title: string; subtitle: string }[] = [
   { role: 'reviewer', title: 'Reviewer AI', subtitle: 'Independent code review, security & contract audit' },
 ];
 
-export const AITeamConfigPanel: React.FC = () => {
+interface AITeamConfigPanelProps {
+  user?: UserProfilePublic | null;
+  onOpenGoogleAuth?: () => void;
+  onNavigateWorkspace?: (ws: WorkspaceId) => void;
+}
+
+export const AITeamConfigPanel: React.FC<AITeamConfigPanelProps> = ({
+  user,
+  onOpenGoogleAuth,
+  onNavigateWorkspace,
+}) => {
   const [team, setTeam] = useState<AITeamConfig>(DEFAULT_TEAM);
   const [ollamaModels, setOllamaModels] = useState<string[]>([]);
   const [ollamaStatus, setOllamaStatus] = useState<{ available: boolean; error?: string } | null>(null);
@@ -70,15 +115,22 @@ export const AITeamConfigPanel: React.FC = () => {
   useEffect(() => {
     void (async () => {
       try {
-        const [teamRes, ollamaRes] = await Promise.all([
-          getAiTeam().catch(() => ({ configured: false, team: null })),
-          discoverOllamaModels().catch(() => ({ available: false, base_url: '', models: [], error: 'Unavailable' })),
-        ]);
+        const teamRes = await getAiTeam().catch(() => ({ configured: false, team: null }));
+        const effectiveTeam = teamRes.team || DEFAULT_TEAM;
         if (teamRes.team) {
           setTeam(teamRes.team);
         }
-        setOllamaModels(ollamaRes.models || []);
-        setOllamaStatus({ available: ollamaRes.available, error: ollamaRes.error });
+        // Only contact Ollama when operating mode uses local models (never in Online Mode)
+        if (effectiveTeam.operating_mode !== 'online') {
+          const ollamaRes = await discoverOllamaModels().catch(() => ({
+            available: false,
+            base_url: '',
+            models: [],
+            error: 'Unavailable',
+          }));
+          setOllamaModels(ollamaRes.models || []);
+          setOllamaStatus({ available: ollamaRes.available, error: ollamaRes.error });
+        }
       } catch {
         // ignore initial load errors
       }
@@ -86,6 +138,7 @@ export const AITeamConfigPanel: React.FC = () => {
   }, []);
 
   const handleRefreshOllama = async () => {
+    if (team.operating_mode === 'online') return;
     setBusy(true);
     try {
       const res = await discoverOllamaModels();
@@ -104,8 +157,26 @@ export const AITeamConfigPanel: React.FC = () => {
         model_id: '',
         enabled: true,
       };
-      const updated = { ...existing, ...patch, verified: false };
-      updated.is_local = updated.provider_id === 'ollama';
+      const nextProvider = (patch.provider_id ?? existing.provider_id).trim().toLowerCase();
+      let nextModel = patch.model_id ?? existing.model_id;
+
+      // Prevent provider/model mismatch when switching providers
+      if (patch.provider_id && nextProvider !== existing.provider_id) {
+        if (nextProvider === 'ollama') {
+          nextModel = ollamaModels[0] || DEFAULT_LOCAL_ROLES[role] || DEFAULT_MODELS_BY_PROVIDER.ollama;
+        } else if (!nextModel || existing.provider_id === 'ollama' || looksLikeOllamaTag(nextModel)) {
+          nextModel = DEFAULT_MODELS_BY_PROVIDER[nextProvider] || '';
+        }
+      }
+
+      const updated: RoleAssignment = {
+        ...existing,
+        ...patch,
+        provider_id: nextProvider,
+        model_id: nextModel,
+        verified: false,
+        is_local: nextProvider === 'ollama',
+      };
       return {
         ...prev,
         roles: {
@@ -120,7 +191,54 @@ export const AITeamConfigPanel: React.FC = () => {
     setErrorMsg(null);
     setStatusMsg(null);
     setValidation(null);
-    setTeam((prev) => ({ ...prev, operating_mode: mode }));
+    setTeam((prev) => {
+      const nextRoles: Record<string, RoleAssignment> = { ...prev.roles };
+      (['architect', 'developer', 'reviewer'] as AIRole[]).forEach((role) => {
+        const curr = nextRoles[role] || {
+          role,
+          provider_id: 'ollama',
+          model_id: DEFAULT_LOCAL_ROLES[role] || 'qwen3:4b',
+          is_local: true,
+          enabled: true,
+        };
+        if (mode === 'online') {
+          const isLocal = curr.provider_id === 'ollama' || curr.provider_id === 'builtin-expert';
+          const fallback = DEFAULT_ONLINE_ROLES[role] || { provider_id: 'openai', model_id: 'gpt-4o-mini' };
+          if (isLocal || looksLikeOllamaTag(curr.model_id)) {
+            const targetProvider = isLocal ? fallback.provider_id : curr.provider_id;
+            nextRoles[role] = {
+              ...curr,
+              provider_id: targetProvider,
+              model_id: DEFAULT_MODELS_BY_PROVIDER[targetProvider] || fallback.model_id,
+              is_local: false,
+              verified: false,
+            };
+          }
+        } else if (mode === 'local') {
+          if (curr.provider_id !== 'ollama') {
+            nextRoles[role] = {
+              ...curr,
+              provider_id: 'ollama',
+              model_id: ollamaModels[0] || DEFAULT_LOCAL_ROLES[role] || 'qwen3:4b',
+              is_local: true,
+              verified: false,
+            };
+          }
+        }
+      });
+      return { ...prev, operating_mode: mode, roles: nextRoles };
+    });
+
+    if (mode !== 'online' && ollamaStatus === null) {
+      void discoverOllamaModels()
+        .then((res) => {
+          setOllamaModels(res.models || []);
+          setOllamaStatus({ available: res.available, error: res.error });
+        })
+        .catch(() => {
+          setOllamaStatus({ available: false, error: 'Unavailable' });
+        });
+    }
   };
 
   const handleValidate = async () => {
@@ -224,26 +342,43 @@ export const AITeamConfigPanel: React.FC = () => {
         </div>
       </div>
 
-      {/* Ollama Discovery Bar */}
-      <div className="p-3 rounded-xl border border-[var(--rogers-border)] bg-[var(--rogers-surface-elevated)]/40 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div>
-          <span className="font-semibold">Local Ollama: </span>
-          {ollamaStatus?.available ? (
-            <span className="text-emerald-700 dark:text-emerald-400 font-medium">Connected ({ollamaModels.length} models installed)</span>
-          ) : (
-            <span className="text-amber-800 dark:text-amber-300 font-medium">{ollamaStatus?.error || 'Not detected'}</span>
+      {/* Ollama Discovery Bar — hidden as a dependency in Online Mode */}
+      {team.operating_mode === 'online' ? (
+        <OnlineProviderPanel
+          user={user}
+          onOpenGoogleAuth={onOpenGoogleAuth}
+          onNavigateWorkspace={onNavigateWorkspace}
+        />
+      ) : (
+        <div className="space-y-3">
+          <div className="p-3 rounded-xl border border-[var(--rogers-border)] bg-[var(--rogers-surface-elevated)]/40 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div>
+              <span className="font-semibold">Local Ollama: </span>
+              {ollamaStatus?.available ? (
+                <span className="text-emerald-700 dark:text-emerald-400 font-medium">Connected ({ollamaModels.length} models installed)</span>
+              ) : (
+                <span className="text-amber-800 dark:text-amber-300 font-medium">{ollamaStatus?.error || 'Not detected'}</span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={handleRefreshOllama}
+              disabled={busy}
+              className="px-2.5 py-1 rounded border border-[var(--rogers-border)] hover:bg-[var(--rogers-surface-elevated)] text-xs flex items-center gap-1"
+            >
+              <RefreshCw className="w-3 h-3" />
+              <span>Discover Models</span>
+            </button>
+          </div>
+          {team.operating_mode === 'hybrid' && (
+            <OnlineProviderPanel
+              user={user}
+              onOpenGoogleAuth={onOpenGoogleAuth}
+              onNavigateWorkspace={onNavigateWorkspace}
+            />
           )}
         </div>
-        <button
-          type="button"
-          onClick={handleRefreshOllama}
-          disabled={busy}
-          className="px-2.5 py-1 rounded border border-[var(--rogers-border)] hover:bg-[var(--rogers-surface-elevated)] text-xs flex items-center gap-1"
-        >
-          <RefreshCw className="w-3 h-3" />
-          <span>Discover Models</span>
-        </button>
-      </div>
+      )}
 
       {/* Mandatory 3-Role Team */}
       <div className="space-y-2.5">
@@ -371,12 +506,29 @@ export const AITeamConfigPanel: React.FC = () => {
         </div>
       )}
 
-      {/* Validation summary */}
-      {validation && (
-        <div className="text-[11px] font-mono text-[var(--rogers-text-muted)]">
-          Distinct models: {validation.distinct_models_count} | Local: {validation.local_models_count} | Cloud: {validation.cloud_models_count}
-        </div>
-      )}
+      {/* Live model counts calculated from actual configuration */}
+      {(() => {
+        const enabledRoles = Object.values(team.roles).filter((r) => r && r.enabled !== false);
+        const liveLocalCount = enabledRoles.filter((r) => r.provider_id === 'ollama').length;
+        const liveCloudCount = enabledRoles.filter(
+          (r) => r.provider_id !== 'ollama' && r.provider_id !== 'builtin-expert'
+        ).length;
+        const liveDistinctCount = new Set(
+          enabledRoles.map((r) => (r.model_id || '').trim().toLowerCase()).filter(Boolean)
+        ).size;
+        return (
+          <div className="text-[11px] font-mono text-[var(--rogers-text-muted)] flex flex-wrap items-center gap-3">
+            <span>Distinct models: {validation?.distinct_models_count ?? liveDistinctCount}</span>
+            <span>Local: {liveLocalCount}</span>
+            <span>Cloud: {liveCloudCount}</span>
+            {team.operating_mode === 'hybrid' && (
+              <span>
+                Dependencies: Local {liveLocalCount > 0 ? (ollamaStatus?.available ? 'Ready' : 'Ollama Offline') : 'Missing'} | Cloud {liveCloudCount > 0 ? 'Configured' : 'Missing'}
+              </span>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Action Buttons */}
       <div className="flex flex-wrap gap-2">

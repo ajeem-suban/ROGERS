@@ -28,6 +28,7 @@ import {
   AuthMeResponse,
   CredentialMetadata,
   CredentialTestResponse,
+  ProviderCapabilityInfo,
   PrivacyDataSummary,
   SupportedProvider,
   UserPreferences,
@@ -214,6 +215,70 @@ export async function restoreTask(
   return request<{ message: string; status: string }>(`/projects/${projectId}/tasks/${taskId}/restore`, {
     method: 'POST',
   });
+}
+
+/** Resumes an interrupted or failed task from its last safe checkpoint. */
+export async function resumeTask(
+  projectId: string,
+  taskId: string
+): Promise<TaskImplementationResult> {
+  return request<TaskImplementationResult>(`/projects/${projectId}/tasks/${taskId}/resume`, {
+    method: 'POST',
+  });
+}
+
+/** Retries only the failed step of a task while preserving completed work. */
+export async function retryTaskStep(
+  projectId: string,
+  taskId: string
+): Promise<TaskImplementationResult> {
+  return request<TaskImplementationResult>(`/projects/${projectId}/tasks/${taskId}/retry-step`, {
+    method: 'POST',
+  });
+}
+
+/** Restarts a task after explicit user confirmation; never deletes project files. */
+export async function restartTask(
+  projectId: string,
+  taskId: string,
+  retainFiles: boolean = true
+): Promise<{ project_id: string; task_id: string; status: string; retain_files: boolean; message: string }> {
+  return request(`/projects/${projectId}/tasks/${taskId}/restart`, {
+    method: 'POST',
+    body: JSON.stringify({ confirm: true, retain_files: retainFiles }),
+  });
+}
+
+/** Fetches persisted checkpoint and sanitized execution history for a task. */
+export async function getTaskCheckpoint(
+  projectId: string,
+  taskId: string
+): Promise<{
+  project_id: string;
+  task_id: string;
+  status: string;
+  is_running: boolean;
+  checkpoint: Record<string, any> | null;
+  execution_history: Array<Record<string, any>>;
+  last_error: string | null;
+}> {
+  return request(`/projects/${projectId}/tasks/${taskId}/checkpoint`);
+}
+
+/** Fetches provider rate-limit, cooldown, and token-usage telemetry. */
+export async function getProviderHealth(projectId?: string): Promise<{
+  providers: Array<Record<string, any>>;
+  token_usage: {
+    requests: number;
+    input_tokens: number;
+    output_tokens: number;
+    total_tokens: number;
+    actual_records: number;
+    estimated_records: number;
+  };
+}> {
+  const qs = projectId ? `?project_id=${encodeURIComponent(projectId)}` : '';
+  return request(`/ai/providers/health${qs}`);
 }
 
 /** Packages the scaffolded and verified project into a clean delivery archive. */
@@ -506,6 +571,10 @@ export async function revokeAllSessions(): Promise<{ status: string; revoked_cou
   return res;
 }
 
+export async function getSupportedProviders(): Promise<ProviderCapabilityInfo[]> {
+  return request<ProviderCapabilityInfo[]>('/keys/providers');
+}
+
 export async function listCredentials(): Promise<CredentialMetadata[]> {
   return request<CredentialMetadata[]>('/keys');
 }
@@ -514,7 +583,8 @@ export async function addCredential(
   provider: SupportedProvider,
   label: string,
   apiKey: string,
-  accountId?: string
+  accountId?: string,
+  providerFields?: Record<string, string>
 ): Promise<CredentialMetadata> {
   return request<CredentialMetadata>('/keys', {
     method: 'POST',
@@ -523,19 +593,51 @@ export async function addCredential(
       label,
       api_key: apiKey,
       ...(accountId ? { account_id: accountId } : {}),
+      ...(providerFields && Object.keys(providerFields).length > 0
+        ? { provider_fields: providerFields }
+        : {}),
     }),
   });
 }
 
-export async function testCredential(credentialId: string): Promise<CredentialTestResponse> {
+export async function listCredentialModels(credentialId: string): Promise<{
+  credential_id: string;
+  provider: string;
+  supported: boolean;
+  models: string[];
+  default_model?: string | null;
+  error?: string | null;
+}> {
+  return request(`/keys/${credentialId}/models`);
+}
+
+export async function testCredential(
+  credentialId: string,
+  options?: { verify_model?: boolean; model?: string }
+): Promise<CredentialTestResponse> {
   return request<CredentialTestResponse>(`/keys/${credentialId}/test`, {
     method: 'POST',
+    ...(options ? { body: JSON.stringify(options) } : {}),
+  });
+}
+
+export async function testAllCredentials(
+  options?: { verify_model?: boolean; model?: string }
+): Promise<CredentialTestResponse[]> {
+  return request<CredentialTestResponse[]>('/keys/test-all', {
+    method: 'POST',
+    body: JSON.stringify(options || {}),
   });
 }
 
 export async function updateCredential(
   credentialId: string,
-  payload: { label?: string; api_key?: string; account_id?: string }
+  payload: {
+    label?: string;
+    api_key?: string;
+    account_id?: string;
+    provider_fields?: Record<string, string>;
+  }
 ): Promise<CredentialMetadata> {
   return request<CredentialMetadata>(`/keys/${credentialId}`, {
     method: 'PATCH',

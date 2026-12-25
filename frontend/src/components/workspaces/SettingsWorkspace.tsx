@@ -21,11 +21,14 @@ import {
   deleteCredential,
   exportPrivacyData,
   getPrivacyDataSummary,
+  getSupportedProviders,
+  listCredentialModels,
   listCredentials,
   logoutSession,
   revokeAllSessions,
   rotateVaultDek,
   testCredential,
+  updateCredential,
   updatePreferences,
   updateProfile,
 } from '../../api/rogers';
@@ -37,7 +40,9 @@ import {
 } from '../../design/tokens';
 import {
   CredentialMetadata,
+  CredentialTestResponse,
   PrivacyDataSummary,
+  ProviderCapabilityInfo,
   SupportedProvider,
   UserPreferences,
   UserProfilePublic,
@@ -108,10 +113,22 @@ export const SettingsWorkspace: React.FC<SettingsWorkspaceProps> = ({
   const [defaultModel, setDefaultModel] = useState(backendPreferences?.default_model || '');
 
   const [credentials, setCredentials] = useState<CredentialMetadata[]>([]);
+  const [providerCaps, setProviderCaps] = useState<ProviderCapabilityInfo[]>([]);
   const [newProvider, setNewProvider] = useState<SupportedProvider>('openai');
   const [newLabel, setNewLabel] = useState('');
   const [newApiKey, setNewApiKey] = useState('');
   const [newAccountId, setNewAccountId] = useState('');
+  const [newOptionalFields, setNewOptionalFields] = useState<Record<string, string>>({});
+  const [showOptionalFields, setShowOptionalFields] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editLabel, setEditLabel] = useState('');
+  const [editKey, setEditKey] = useState('');
+  const [editAccountId, setEditAccountId] = useState('');
+  const [testResults, setTestResults] = useState<Record<string, CredentialTestResponse>>({});
+  const [discoveredModels, setDiscoveredModels] = useState<
+    Record<string, { models: string[]; error?: string | null; loading?: boolean }>
+  >({});
+  const [selectedModels, setSelectedModels] = useState<Record<string, string>>({});
   const [privacySummary, setPrivacySummary] = useState<PrivacyDataSummary | null>(null);
 
   useEffect(() => {
@@ -122,6 +139,7 @@ export const SettingsWorkspace: React.FC<SettingsWorkspaceProps> = ({
     if (!user) return;
     if (section === 'vault') {
       void listCredentials().then(setCredentials).catch(() => {});
+      void getSupportedProviders().then(setProviderCaps).catch(() => {});
     } else if (section === 'security') {
       void getPrivacyDataSummary().then(setPrivacySummary).catch(() => {});
     }
@@ -184,6 +202,10 @@ export const SettingsWorkspace: React.FC<SettingsWorkspaceProps> = ({
       setErrorMsg('Cloudflare Account ID is required.');
       return;
     }
+    const cleanOptional: Record<string, string> = {};
+    Object.entries(newOptionalFields).forEach(([k, v]) => {
+      if (v.trim()) cleanOptional[k] = v.trim();
+    });
     setBusy(true);
     setErrorMsg(null);
     setStatusMsg(null);
@@ -192,12 +214,15 @@ export const SettingsWorkspace: React.FC<SettingsWorkspaceProps> = ({
         newProvider,
         newLabel.trim(),
         newApiKey.trim(),
-        newProvider === 'cloudflare' ? newAccountId.trim() : undefined
+        newProvider === 'cloudflare' ? newAccountId.trim() : undefined,
+        Object.keys(cleanOptional).length > 0 ? cleanOptional : undefined
       );
       setCredentials((prev) => [created, ...prev]);
       setNewLabel('');
       setNewApiKey('');
       setNewAccountId('');
+      setNewOptionalFields({});
+      setShowOptionalFields(false);
       setStatusMsg(`Encrypted credential '${created.label}' stored in vault.`);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to add credential.');
@@ -206,15 +231,90 @@ export const SettingsWorkspace: React.FC<SettingsWorkspaceProps> = ({
     }
   };
 
-  const handleTestCredential = async (id: string) => {
+  const handleDiscoverModels = async (cred: CredentialMetadata) => {
+    setDiscoveredModels((prev) => ({
+      ...prev,
+      [cred.id]: { models: prev[cred.id]?.models || [], loading: true, error: null },
+    }));
+    try {
+      const res = await listCredentialModels(cred.id);
+      const list = res.models || [];
+      setDiscoveredModels((prev) => ({
+        ...prev,
+        [cred.id]: { models: list, loading: false, error: res.error || null },
+      }));
+      if (list.length > 0) {
+        setSelectedModels((prev) => ({
+          ...prev,
+          [cred.id]: prev[cred.id] && list.includes(prev[cred.id]) ? prev[cred.id] : list[0],
+        }));
+      }
+      if (res.error) {
+        setErrorMsg(`${cred.label}: ${res.error}`);
+      } else {
+        setStatusMsg(`${cred.label}: discovered ${list.length} available model(s).`);
+      }
+    } catch (err: any) {
+      setDiscoveredModels((prev) => ({
+        ...prev,
+        [cred.id]: { models: [], loading: false, error: err?.message || 'Discovery failed.' },
+      }));
+      setErrorMsg(err?.message || `Failed to discover models for ${cred.label}.`);
+    }
+  };
+
+  const handleTestCredential = async (id: string, verifyModel = false) => {
+    const chosenModel = verifyModel ? (selectedModels[id] || '').trim() : '';
     setBusy(true);
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      const res = await testCredential(id);
-      setStatusMsg(`${res.provider.toUpperCase()}: ${res.message}`);
+      const res = await testCredential(
+        id,
+        verifyModel
+          ? { verify_model: true, ...(chosenModel ? { model: chosenModel } : {}) }
+          : undefined
+      );
+      setTestResults((prev) => ({ ...prev, [id]: res }));
+      if (res.verification_status === 'accepted') {
+        setStatusMsg(`${res.provider.toUpperCase()}: ${res.message}`);
+      } else if (res.verification_status === 'rejected') {
+        setErrorMsg(`${res.provider.toUpperCase()}: ${res.message}`);
+      } else {
+        setStatusMsg(`${res.provider.toUpperCase()} (${res.diagnostic_code || 'unknown'}): ${res.message}`);
+      }
+      if (user) {
+        void listCredentials().then(setCredentials).catch(() => {});
+      }
     } catch (err: any) {
       setErrorMsg(err.message || 'Credential test failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleUpdateCredential = async (id: string) => {
+    if (!editLabel.trim() && !editKey.trim() && !editAccountId.trim()) {
+      setErrorMsg('Provide a new connection name, API key, or Account ID to update.');
+      return;
+    }
+    setBusy(true);
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      const updated = await updateCredential(id, {
+        label: editLabel.trim() || undefined,
+        api_key: editKey.trim() || undefined,
+        account_id: editAccountId.trim() || undefined,
+      });
+      setCredentials((prev) => prev.map((c) => (c.id === id ? updated : c)));
+      setEditingId(null);
+      setEditLabel('');
+      setEditKey('');
+      setEditAccountId('');
+      setStatusMsg(`Credential '${updated.label}' updated and re-encrypted.`);
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to update credential.');
     } finally {
       setBusy(false);
     }
@@ -543,7 +643,10 @@ export const SettingsWorkspace: React.FC<SettingsWorkspaceProps> = ({
               )}
 
               <GlassPanel className="p-6">
-                <AITeamConfigPanel />
+                <AITeamConfigPanel
+                  user={user}
+                  onOpenGoogleAuth={onOpenGoogleAuth}
+                />
               </GlassPanel>
             </div>
           )}
@@ -588,8 +691,12 @@ export const SettingsWorkspace: React.FC<SettingsWorkspaceProps> = ({
                   <form onSubmit={handleAddCredential} className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <select
+                        aria-label="Provider"
                         value={newProvider}
-                        onChange={(e) => setNewProvider(e.target.value as SupportedProvider)}
+                        onChange={(e) => {
+                          setNewProvider(e.target.value as SupportedProvider);
+                          setNewOptionalFields({});
+                        }}
                         className="px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-[14px]"
                       >
                         {PROVIDERS.map((p) => (
@@ -602,26 +709,60 @@ export const SettingsWorkspace: React.FC<SettingsWorkspaceProps> = ({
                         type="text"
                         value={newLabel}
                         onChange={(e) => setNewLabel(e.target.value)}
-                        placeholder="Label (e.g. Production OpenAI)"
+                        placeholder="Friendly Name (e.g. Production OpenAI) *"
                         className="px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-[14px]"
                       />
                       <input
                         type="password"
+                        autoComplete="new-password"
                         value={newApiKey}
                         onChange={(e) => setNewApiKey(e.target.value)}
-                        placeholder="API Key"
+                        placeholder="API Key *"
                         className="px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-[14px]"
                       />
                     </div>
                     {newProvider === 'cloudflare' && (
                       <input
-                        type="text"
+                        type="password"
+                        autoComplete="off"
                         value={newAccountId}
                         onChange={(e) => setNewAccountId(e.target.value)}
-                        placeholder="Cloudflare Account ID"
+                        placeholder="Cloudflare Account ID (required) *"
                         className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-[14px]"
                       />
                     )}
+                    {(() => {
+                      const cap = providerCaps.find((p) => p.id === newProvider);
+                      const optFields = cap?.optional_fields || [];
+                      if (optFields.length === 0) return null;
+                      return (
+                        <div className="space-y-2">
+                          <button
+                            type="button"
+                            onClick={() => setShowOptionalFields((v) => !v)}
+                            className="text-xs font-semibold text-blue-700 hover:underline"
+                          >
+                            {showOptionalFields ? 'Hide optional provider fields' : `Optional provider fields (${optFields.length})`}
+                          </button>
+                          {showOptionalFields && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                              {optFields.map((fieldKey) => (
+                                <input
+                                  key={fieldKey}
+                                  type="text"
+                                  value={newOptionalFields[fieldKey] || ''}
+                                  onChange={(e) =>
+                                    setNewOptionalFields((prev) => ({ ...prev, [fieldKey]: e.target.value }))
+                                  }
+                                  placeholder={`${fieldKey.replace(/_/g, ' ')} (optional)`}
+                                  className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-[13px] font-mono"
+                                />
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                     <button
                       type="submit"
                       disabled={busy}
@@ -633,41 +774,162 @@ export const SettingsWorkspace: React.FC<SettingsWorkspaceProps> = ({
                   </form>
 
                   <div className="space-y-2.5">
-                    {credentials.map((cred) => (
-                      <div
-                        key={cred.id}
-                        className="p-3.5 rounded-xl bg-white border border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
-                      >
-                        <div>
-                          <div className="font-semibold text-slate-900">
-                            {cred.label}{' '}
-                            <span className="text-xs font-mono text-blue-700 uppercase">
-                              ({cred.provider})
-                            </span>
+                    {credentials.map((cred) => {
+                      const liveResult = testResults[cred.id];
+                      const diagCode = liveResult?.diagnostic_code || cred.last_diagnostic_code;
+                      const respMs = liveResult?.response_time_ms ?? cred.last_response_time_ms;
+                      const status = liveResult?.verification_status || cred.last_verification_status;
+                      return (
+                        <div
+                          key={cred.id}
+                          className="p-3.5 rounded-xl bg-white border border-slate-200 space-y-2"
+                        >
+                          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                            <div>
+                              <div className="font-semibold text-slate-900 flex flex-wrap items-center gap-2">
+                                <span>{cred.label}</span>
+                                <span className="text-xs font-mono text-blue-700 uppercase">
+                                  ({cred.provider})
+                                </span>
+                                {status && (
+                                  <span
+                                    className={`text-[11px] font-mono px-2 py-0.5 rounded-full uppercase ${
+                                      status === 'accepted'
+                                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                        : status === 'rejected'
+                                        ? 'bg-red-50 text-red-700 border border-red-200'
+                                        : 'bg-amber-50 text-amber-800 border border-amber-200'
+                                    }`}
+                                  >
+                                    {(diagCode || status).replace(/_/g, ' ')}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[13px] font-mono text-slate-500 flex flex-wrap items-center gap-2 mt-0.5">
+                                <span>{cred.masked_key} • v{cred.key_version}</span>
+                                {cred.provider_field_keys && cred.provider_field_keys.length > 0 && (
+                                  <span>• fields: {cred.provider_field_keys.join(', ')}</span>
+                                )}
+                                {typeof respMs === 'number' && <span>• {respMs} ms</span>}
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              {(cred.provider === 'groq' || cred.provider === 'gemini') && (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={busy || discoveredModels[cred.id]?.loading}
+                                    onClick={() => void handleDiscoverModels(cred)}
+                                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs font-medium"
+                                  >
+                                    {discoveredModels[cred.id]?.loading ? 'Loading...' : 'Load Models'}
+                                  </button>
+                                  {(discoveredModels[cred.id]?.models?.length || 0) > 0 && (
+                                    <select
+                                      aria-label={`Model for ${cred.label}`}
+                                      value={selectedModels[cred.id] || ''}
+                                      onChange={(e) =>
+                                        setSelectedModels((prev) => ({ ...prev, [cred.id]: e.target.value }))
+                                      }
+                                      className="px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono max-w-[200px]"
+                                    >
+                                      {discoveredModels[cred.id].models.map((m) => (
+                                        <option key={m} value={m}>
+                                          {m}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  )}
+                                </>
+                              )}
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handleTestCredential(cred.id, false)}
+                                className="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-sm font-medium"
+                              >
+                                Test
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handleTestCredential(cred.id, true)}
+                                className="px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 text-sm font-medium"
+                              >
+                                Test Model
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingId(editingId === cred.id ? null : cred.id);
+                                  setEditLabel(cred.label);
+                                  setEditKey('');
+                                  setEditAccountId('');
+                                }}
+                                className="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-sm font-medium"
+                              >
+                                Replace
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteCredential(cred.id)}
+                                className="px-3 py-1.5 rounded-lg text-red-700 hover:bg-red-50 text-sm font-medium inline-flex items-center gap-1"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>Delete</span>
+                              </button>
+                            </div>
                           </div>
-                          <div className="text-[13px] font-mono text-slate-500">
-                            {cred.masked_key} • v{cred.key_version}
-                          </div>
+
+                          {editingId === cred.id && (
+                            <div className="pt-2.5 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <input
+                                type="text"
+                                value={editLabel}
+                                onChange={(e) => setEditLabel(e.target.value)}
+                                placeholder="New friendly name"
+                                className="px-3 py-1.5 rounded-lg border border-slate-300 text-sm"
+                              />
+                              <input
+                                type="password"
+                                autoComplete="new-password"
+                                value={editKey}
+                                onChange={(e) => setEditKey(e.target.value)}
+                                placeholder="Replacement API key (optional)"
+                                className="px-3 py-1.5 rounded-lg border border-slate-300 text-sm font-mono"
+                              />
+                              {cred.provider === 'cloudflare' && (
+                                <input
+                                  type="password"
+                                  autoComplete="off"
+                                  value={editAccountId}
+                                  onChange={(e) => setEditAccountId(e.target.value)}
+                                  placeholder="Replacement Cloudflare Account ID (optional)"
+                                  className="px-3 py-1.5 rounded-lg border border-slate-300 text-sm font-mono sm:col-span-2"
+                                />
+                              )}
+                              <div className="sm:col-span-2 flex gap-2">
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => handleUpdateCredential(cred.id)}
+                                  className="px-3 py-1.5 rounded-lg bg-blue-700 text-white text-xs font-semibold"
+                                >
+                                  Save Replacement
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingId(null)}
+                                  className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            </div>
+                          )}
                         </div>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => handleTestCredential(cred.id)}
-                            className="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-sm font-medium"
-                          >
-                            Test
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteCredential(cred.id)}
-                            className="px-3 py-1.5 rounded-lg text-red-700 hover:bg-red-50 text-sm font-medium inline-flex items-center gap-1"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span>Delete</span>
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </>
               )}

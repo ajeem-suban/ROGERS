@@ -22,6 +22,9 @@ class ProviderCapability:
     timeout_seconds: float = 10.0
     consumes_inference_usage: bool = False
     supports_live_verification: bool = True
+    default_model: Optional[str] = None
+    required_fields: List[str] = field(default_factory=lambda: ["api_key"])
+    optional_fields: List[str] = field(default_factory=list)
     notes: str = ""
 
 
@@ -32,6 +35,9 @@ PROVIDER_REGISTRY: Dict[str, ProviderCapability] = {
         verification_method="GET",
         verification_url_template="https://api.openai.com/v1/models",
         auth_scheme="bearer",
+        default_model="gpt-4o-mini",
+        required_fields=["api_key"],
+        optional_fields=["organization_id", "project_id", "base_url"],
         notes="Lists available models without consuming inference tokens.",
     ),
     "gemini": ProviderCapability(
@@ -41,6 +47,9 @@ PROVIDER_REGISTRY: Dict[str, ProviderCapability] = {
         verification_url_template="https://generativelanguage.googleapis.com/v1beta/models",
         auth_scheme="header",
         auth_header_name="x-goog-api-key",
+        default_model="gemini-2.5-flash",
+        required_fields=["api_key"],
+        optional_fields=["project_id"],
         notes="Non-generation model-list check via x-goog-api-key header.",
     ),
     "anthropic": ProviderCapability(
@@ -51,6 +60,9 @@ PROVIDER_REGISTRY: Dict[str, ProviderCapability] = {
         auth_scheme="header",
         auth_header_name="x-api-key",
         extra_headers={"anthropic-version": "2023-06-01"},
+        default_model="claude-3-5-haiku-latest",
+        required_fields=["api_key"],
+        optional_fields=["base_url"],
         notes="Lists available models via x-api-key header.",
     ),
     "huggingface": ProviderCapability(
@@ -59,6 +71,9 @@ PROVIDER_REGISTRY: Dict[str, ProviderCapability] = {
         verification_method="GET",
         verification_url_template="https://huggingface.co/api/whoami-v2",
         auth_scheme="bearer",
+        default_model="meta-llama/Meta-Llama-3-8B-Instruct",
+        required_fields=["api_key"],
+        optional_fields=["endpoint_url"],
         notes="Verifies token identity via whoami-v2.",
     ),
     "groq": ProviderCapability(
@@ -67,6 +82,9 @@ PROVIDER_REGISTRY: Dict[str, ProviderCapability] = {
         verification_method="GET",
         verification_url_template="https://api.groq.com/openai/v1/models",
         auth_scheme="bearer",
+        default_model="llama-3.1-8b-instant",
+        required_fields=["api_key"],
+        optional_fields=[],
         notes="Non-generation model-list check via Bearer token.",
     ),
     "openrouter": ProviderCapability(
@@ -75,6 +93,9 @@ PROVIDER_REGISTRY: Dict[str, ProviderCapability] = {
         verification_method="GET",
         verification_url_template="https://openrouter.ai/api/v1/auth/key",
         auth_scheme="bearer",
+        default_model="openai/gpt-4o-mini",
+        required_fields=["api_key"],
+        optional_fields=["site_url", "app_name"],
         notes="Dedicated OpenRouter key-info verification endpoint.",
     ),
     "cloudflare": ProviderCapability(
@@ -84,6 +105,9 @@ PROVIDER_REGISTRY: Dict[str, ProviderCapability] = {
         verification_method="GET",
         verification_url_template="https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/models/search",
         auth_scheme="bearer",
+        default_model="@cf/meta/llama-3.1-8b-instruct",
+        required_fields=["api_key", "account_id"],
+        optional_fields=["region"],
         notes="Non-generation Workers AI model-search check using Account ID + API token.",
     ),
     "other": ProviderCapability(
@@ -93,6 +117,9 @@ PROVIDER_REGISTRY: Dict[str, ProviderCapability] = {
         verification_url_template=None,
         auth_scheme="none",
         supports_live_verification=False,
+        default_model=None,
+        required_fields=["api_key"],
+        optional_fields=["base_url", "endpoint_url", "organization_id"],
         notes="Generic encrypted storage only; no live verification endpoint.",
     ),
 }
@@ -110,6 +137,9 @@ def list_provider_capabilities() -> List[Dict[str, object]]:
             "requires_account_id": cap.requires_account_id,
             "supports_live_verification": cap.supports_live_verification,
             "consumes_inference_usage": cap.consumes_inference_usage,
+            "default_model": cap.default_model,
+            "required_fields": list(cap.required_fields),
+            "optional_fields": list(cap.optional_fields),
         }
         for cap in PROVIDER_REGISTRY.values()
     ]

@@ -14,6 +14,7 @@ import { DevelopmentWorkspace } from './components/workspaces/DevelopmentWorkspa
 import { TestingWorkspace } from './components/workspaces/TestingWorkspace';
 import { HulkSmashWorkspace } from './components/workspaces/HulkSmashWorkspace';
 import { LiveProgressWorkspace } from './components/workspaces/LiveProgressWorkspace';
+import { AIVerificationWorkspace } from './components/workspaces/AIVerificationWorkspace';
 import { AITeamWorkspace } from './components/workspaces/AITeamWorkspace';
 import { ArchiveWorkspace } from './components/workspaces/ArchiveWorkspace';
 import { SettingsWorkspace } from './components/workspaces/SettingsWorkspace';
@@ -621,10 +622,21 @@ export const App: React.FC = () => {
                 />
               )}
 
+              {activeWorkspace === 'ai_verification' && (
+                <AIVerificationWorkspace
+                  user={authUser}
+                  onNavigateWorkspace={setActiveWorkspace}
+                  onOpenGoogleAuth={() => setIsAuthModalOpen(true)}
+                />
+              )}
+
               {activeWorkspace === 'ai_team' && (
                 <AITeamWorkspace
                   preferences={appPrefs}
                   onUpdatePreferences={updateAppPreferences}
+                  user={authUser}
+                  onOpenGoogleAuth={() => setIsAuthModalOpen(true)}
+                  onNavigateWorkspace={setActiveWorkspace}
                 />
               )}
 

@@ -621,22 +621,64 @@ export interface AuthMeResponse {
   csrf_token?: string | null;
 }
 
+export type VerificationDiagnostic =
+  | 'authentication_successful'
+  | 'model_response_successful'
+  | 'invalid_credentials'
+  | 'quota_exceeded'
+  | 'model_unavailable'
+  | 'network_failure'
+  | 'provider_error'
+  | 'unsupported';
+
+export interface ProviderCapabilityInfo {
+  id: SupportedProvider;
+  display_name: string;
+  requires_account_id: boolean;
+  supports_live_verification: boolean;
+  consumes_inference_usage: boolean;
+  default_model?: string | null;
+  required_fields: string[];
+  optional_fields: string[];
+}
+
+export interface CredentialVerificationRecord {
+  tested_at: string;
+  verification_status: 'accepted' | 'rejected' | 'unknown';
+  diagnostic_code: VerificationDiagnostic;
+  check_type: 'auth' | 'model';
+  model_id?: string | null;
+  response_time_ms?: number | null;
+  message: string;
+}
+
 export interface CredentialMetadata {
   id: string;
   provider: SupportedProvider;
   label: string;
   masked_key: string;
   has_account_id?: boolean;
+  provider_field_keys?: string[];
   key_version: number;
   created_at: string;
   updated_at: string;
   last_tested_at?: string | null;
+  last_verification_status?: 'accepted' | 'rejected' | 'unknown' | null;
+  last_diagnostic_code?: VerificationDiagnostic | null;
+  last_verification_message?: string | null;
+  last_verified_model?: string | null;
+  last_response_time_ms?: number | null;
+  verification_history?: CredentialVerificationRecord[];
 }
 
 export interface CredentialTestResponse {
   credential_id: string;
   provider: string;
   verification_status: 'accepted' | 'rejected' | 'unknown';
+  diagnostic_code?: VerificationDiagnostic;
+  check_type?: 'auth' | 'model';
+  model_id?: string | null;
+  response_time_ms?: number | null;
   valid_format: boolean;
   message: string;
   tested_at: string;
@@ -660,6 +702,7 @@ export type WorkspaceId =
   | 'testing'
   | 'hulk'
   | 'live_progress'
+  | 'ai_verification'
   | 'ai_team'
   | 'archive'
   | 'settings';

@@ -9,7 +9,18 @@ import {
   ArrowRight,
   Play,
   Sparkles,
+  RotateCcw,
+  RefreshCw,
+  AlertTriangle,
+  History,
+  CheckCircle2,
 } from 'lucide-react';
+import {
+  getTaskCheckpoint,
+  restartTask,
+  resumeTask,
+  retryTaskStep,
+} from '../../api/rogers';
 import { AVENGERS_DIALOGUES } from '../../design/tokens';
 import { DevelopmentTask, Project, WorkspaceId } from '../../types';
 import { GlassPanel, StatusBadge, WorkspaceHeader } from '../ui/CommandPrimitives';
@@ -41,6 +52,86 @@ export const DevelopmentWorkspace: React.FC<DevelopmentWorkspaceProps> = ({
   const [activeTab, setActiveTab] = useState<DevTab>('tasks');
   const [selectedTask, setSelectedTask] = useState<DevelopmentTask | null>(null);
   const [isImplOpen, setIsImplOpen] = useState(false);
+  const [recoveryBusyId, setRecoveryBusyId] = useState<string | null>(null);
+  const [recoveryMsg, setRecoveryMsg] = useState<string | null>(null);
+  const [recoveryErr, setRecoveryErr] = useState<string | null>(null);
+  const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
+  const [checkpointDetails, setCheckpointDetails] = useState<
+    Record<string, { last_error: string | null; execution_history: Array<Record<string, any>>; checkpoint: Record<string, any> | null }>
+  >({});
+  const [restartConfirmTask, setRestartConfirmTask] = useState<DevelopmentTask | null>(null);
+
+  const handleResume = async (task: DevelopmentTask) => {
+    if (!project || !task.id) return;
+    setRecoveryBusyId(task.id);
+    setRecoveryMsg(null);
+    setRecoveryErr(null);
+    try {
+      await resumeTask(project.id, task.id);
+      setRecoveryMsg(`Task '${task.title}' resumed from checkpoint.`);
+      await onRefreshProject();
+    } catch (err: any) {
+      setRecoveryErr(err?.message || `Failed to resume '${task.title}'.`);
+    } finally {
+      setRecoveryBusyId(null);
+    }
+  };
+
+  const handleRetryStep = async (task: DevelopmentTask) => {
+    if (!project || !task.id) return;
+    setRecoveryBusyId(task.id);
+    setRecoveryMsg(null);
+    setRecoveryErr(null);
+    try {
+      await retryTaskStep(project.id, task.id);
+      setRecoveryMsg(`Retried failed step for '${task.title}'.`);
+      await onRefreshProject();
+    } catch (err: any) {
+      setRecoveryErr(err?.message || `Failed to retry step for '${task.title}'.`);
+    } finally {
+      setRecoveryBusyId(null);
+    }
+  };
+
+  const handleConfirmRestart = async () => {
+    if (!project || !restartConfirmTask?.id) return;
+    const t = restartConfirmTask;
+    setRestartConfirmTask(null);
+    setRecoveryBusyId(t.id!);
+    setRecoveryMsg(null);
+    setRecoveryErr(null);
+    try {
+      const res = await restartTask(project.id, t.id!, true);
+      setRecoveryMsg(res.message);
+      await onRefreshProject();
+    } catch (err: any) {
+      setRecoveryErr(err?.message || `Failed to restart '${t.title}'.`);
+    } finally {
+      setRecoveryBusyId(null);
+    }
+  };
+
+  const handleToggleDetails = async (task: DevelopmentTask) => {
+    if (!project || !task.id) return;
+    if (expandedTaskId === task.id) {
+      setExpandedTaskId(null);
+      return;
+    }
+    setExpandedTaskId(task.id);
+    try {
+      const info = await getTaskCheckpoint(project.id, task.id);
+      setCheckpointDetails((prev) => ({
+        ...prev,
+        [task.id!]: {
+          last_error: info.last_error,
+          execution_history: info.execution_history || [],
+          checkpoint: info.checkpoint,
+        },
+      }));
+    } catch (err: any) {
+      setRecoveryErr(err?.message || 'Failed to load task checkpoint details.');
+    }
+  };
 
   if (!project) {
     return (
@@ -150,12 +241,25 @@ export const DevelopmentWorkspace: React.FC<DevelopmentWorkspaceProps> = ({
         <GlassPanel variant="dev" className="p-5 sm:p-6 space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-[20px] font-bold text-slate-900">Development Tasks</h2>
-              <p className="text-[14px] text-slate-600">
+              <h2 className="text-[20px] font-bold text-slate-900 dark:text-slate-100">Development Tasks</h2>
+              <p className="text-[14px] text-slate-600 dark:text-slate-300">
                 {completedCount} of {tasks.length} tasks verified/completed
               </p>
             </div>
           </div>
+
+          {recoveryMsg && (
+            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>{recoveryMsg}</span>
+            </div>
+          )}
+          {recoveryErr && (
+            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-900 text-sm flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>{recoveryErr}</span>
+            </div>
+          )}
 
           {tasks.length === 0 ? (
             <p className="text-[15px] text-slate-600">
@@ -163,40 +267,153 @@ export const DevelopmentWorkspace: React.FC<DevelopmentWorkspaceProps> = ({
             </p>
           ) : (
             <div className="space-y-3">
-              {tasks.map((task, idx) => (
-                <div
-                  key={task.id || idx}
-                  className="p-4 rounded-xl bg-white/90 border border-blue-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
-                >
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[16px] font-semibold text-slate-900">{task.title}</span>
-                      <StatusBadge
-                        tone={
-                          task.status === 'verified' || task.status === 'completed'
-                            ? 'green'
-                            : task.status === 'failed'
-                            ? 'red'
-                            : 'blue'
-                        }
-                      >
-                        <span>{task.status || 'pending'}</span>
-                      </StatusBadge>
-                    </div>
-                    <p className="text-[14px] text-slate-600">{task.description}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedTask(task);
-                      setIsImplOpen(true);
-                    }}
-                    className="px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-[14px] font-semibold shrink-0 transition-colors"
+              {tasks.map((task, idx) => {
+                const st = (task.status || 'pending').toLowerCase();
+                const isFailed = st === 'failed' || st === 'interrupted';
+                const canRecover = isFailed || st === 'recovering';
+                const tid = task.id || String(idx);
+                const details = task.id ? checkpointDetails[task.id] : undefined;
+                const isBusy = recoveryBusyId === task.id;
+                return (
+                  <div
+                    key={tid}
+                    className="p-4 rounded-xl bg-white/90 dark:bg-slate-900/70 border border-blue-100 dark:border-slate-700 space-y-3"
                   >
-                    {task.implementation_result ? 'Inspect / Re-run' : 'Implement Task'}
-                  </button>
-                </div>
-              ))}
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-[16px] font-semibold text-slate-900 dark:text-slate-100">{task.title}</span>
+                          <StatusBadge
+                            tone={
+                              st === 'verified' || st === 'completed'
+                                ? 'green'
+                                : isFailed
+                                ? 'red'
+                                : st === 'recovering'
+                                ? 'amber'
+                                : 'blue'
+                            }
+                          >
+                            <span>{st}</span>
+                          </StatusBadge>
+                        </div>
+                        <p className="text-[14px] text-slate-600 dark:text-slate-300">{task.description}</p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {canRecover && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleResume(task)}
+                              className="px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                            >
+                              <Play className="w-3.5 h-3.5" />
+                              <span>{isBusy ? 'Working...' : 'Resume Task'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleRetryStep(task)}
+                              className="px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                            >
+                              <RefreshCw className="w-3.5 h-3.5" />
+                              <span>Retry Failed Step</span>
+                            </button>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedTask(task);
+                            setIsImplOpen(true);
+                          }}
+                          className="px-3.5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold transition-colors"
+                        >
+                          {task.implementation_result ? 'Inspect / Re-run' : 'Implement Task'}
+                        </button>
+                        {task.id && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => void handleToggleDetails(task)}
+                              className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold inline-flex items-center gap-1"
+                            >
+                              <History className="w-3.5 h-3.5" />
+                              <span>{expandedTaskId === task.id ? 'Hide Details' : 'View Details'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => setRestartConfirmTask(task)}
+                              className="px-3 py-2 rounded-xl border border-red-300 text-red-700 hover:bg-red-50 text-xs font-semibold inline-flex items-center gap-1"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              <span>Restart Task</span>
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    {expandedTaskId === task.id && details && (
+                      <div className="pt-3 border-t border-slate-200 dark:border-slate-700 space-y-2 text-xs">
+                        {details.last_error && (
+                          <div className="p-2.5 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-200 font-mono">
+                            <strong>Last Error:</strong> {details.last_error}
+                          </div>
+                        )}
+                        <div className="font-mono text-slate-600 dark:text-slate-300">
+                          Checkpoint step: {details.checkpoint?.current_step || 'none'} • Retries: {details.checkpoint?.retry_count ?? 0}
+                        </div>
+                        <div className="space-y-1">
+                          <div className="font-semibold text-slate-700 dark:text-slate-200">Execution History</div>
+                          {details.execution_history.length === 0 ? (
+                            <div className="text-slate-500">No recovery or execution history recorded yet.</div>
+                          ) : (
+                            details.execution_history.map((h, i) => (
+                              <div key={i} className="font-mono text-slate-600 dark:text-slate-400">
+                                [{h.timestamp ? new Date(h.timestamp).toLocaleString() : '—'}] {h.event || h.status}: {h.message}
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {restartConfirmTask && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              className="p-4 rounded-xl bg-red-50 border border-red-300 space-y-3 text-sm"
+            >
+              <div className="font-bold text-red-900">
+                Confirm Restart: {restartConfirmTask.title}
+              </div>
+              <p className="text-red-800">
+                This resets the task state to <strong>pending</strong> for a fresh run. Existing generated project files will be <strong>retained</strong> and never silently deleted.
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleConfirmRestart()}
+                  className="px-3.5 py-1.5 rounded-lg bg-red-700 hover:bg-red-800 text-white text-xs font-semibold"
+                >
+                  Confirm Restart
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRestartConfirmTask(null)}
+                  className="px-3.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+              </div>
             </div>
           )}
         </GlassPanel>

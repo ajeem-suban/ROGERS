@@ -14,6 +14,8 @@ from .ollama_provider import (
     REVIEW_SYSTEM_PROMPT,
     extract_json_object,
 )
+from ..ai.rate_limits import ProviderRateLimitManager, classify_provider_error
+from ..ai.token_budget import ContextBudgetManager
 from ..models import Blueprint
 from ..implementation.models import ImplementationProposal, FailureAnalysis, ReviewResult
 
@@ -106,11 +108,47 @@ class OpenAICompatibleProvider(AIProvider):
                     payload.pop("response_format", None)
                     continue
 
-                if response.status_code in (429, 500, 502, 503, 504) and attempt < self.max_retries:
-                    retry_after = response.headers.get("Retry-After")
-                    delay = min(float(retry_after), 5.0) if (retry_after and retry_after.isdigit()) else 0.75 * (attempt + 1)
-                    await asyncio.sleep(delay)
-                    continue
+                resp_headers = dict(getattr(response, "headers", None) or {})
+                ProviderRateLimitManager.update_from_headers(
+                    self.provider_id,
+                    self.model,
+                    resp_headers,
+                    mark_success=(response.status_code == 200),
+                )
+
+                if response.status_code in (429, 500, 502, 503, 504):
+                    classified = classify_provider_error(
+                        provider_id=self.provider_id,
+                        status_code=response.status_code,
+                        body_text=response.text[:1000],
+                        headers=resp_headers,
+                        secrets=[self.api_key],
+                    )
+                    ProviderRateLimitManager.record_error(self.provider_id, self.model, classified)
+                    # Do NOT blindly retry unchanged requests on TPM exhaustion or daily quota
+                    if response.status_code == 429 and (
+                        not classified.retryable or classified.should_reduce_context
+                    ):
+                        break
+                    if attempt < self.max_retries:
+                        delay = (
+                            min(classified.retry_after_seconds, 5.0)
+                            if classified.retry_after_seconds is not None
+                            else 0.75 * (attempt + 1)
+                        )
+                        await asyncio.sleep(max(0.1, delay))
+                        continue
+
+                if response.status_code == 413:
+                    classified = classify_provider_error(
+                        provider_id=self.provider_id,
+                        status_code=413,
+                        body_text=response.text[:1000],
+                        headers=resp_headers,
+                        secrets=[self.api_key],
+                    )
+                    ProviderRateLimitManager.record_error(self.provider_id, self.model, classified)
+                    break
 
                 break
 
@@ -118,9 +156,17 @@ class OpenAICompatibleProvider(AIProvider):
                 raise RuntimeError(f"{self.provider_name} request failed: {last_exc}")
 
             if response.status_code != 200:
+                classified = classify_provider_error(
+                    provider_id=self.provider_id,
+                    status_code=response.status_code,
+                    body_text=response.text[:1000],
+                    headers=dict(getattr(response, "headers", None) or {}),
+                    secrets=[self.api_key],
+                )
+                ProviderRateLimitManager.record_error(self.provider_id, self.model, classified)
                 raise RuntimeError(
                     f"{self.provider_name} API error "
-                    f"({response.status_code}): {response.text[:1000]}"
+                    f"({response.status_code}): {classified.sanitized_message}"
                 )
 
             result = response.json()
@@ -131,6 +177,15 @@ class OpenAICompatibleProvider(AIProvider):
                     "completion_tokens": int(usage.get("completion_tokens") or 0),
                     "total_tokens": int(usage.get("total_tokens") or 0),
                 }
+                ContextBudgetManager.record_usage(
+                    request_id=str(result.get("id") or "openai_compat"),
+                    project_id=None,
+                    provider_id=self.provider_id,
+                    model_id=self.model,
+                    input_tokens=self.last_usage["prompt_tokens"],
+                    output_tokens=self.last_usage["completion_tokens"],
+                    source="actual",
+                )
             content = result["choices"][0]["message"]["content"]
 
             if not isinstance(content, str) or not content.strip():

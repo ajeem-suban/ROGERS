@@ -1,17 +1,24 @@
 import React from 'react';
 import { CheckCircle2, Users } from 'lucide-react';
 import { DEPARTMENT_NAMING_PROPOSALS, RogersAppPreferences } from '../../design/tokens';
+import { UserProfilePublic, WorkspaceId } from '../../types';
 import { GlassPanel, WorkspaceHeader } from '../ui/CommandPrimitives';
 import { AITeamConfigPanel } from '../AITeamConfigPanel';
 
 interface AITeamWorkspaceProps {
   preferences: RogersAppPreferences;
   onUpdatePreferences: (partial: Partial<RogersAppPreferences>) => void;
+  user?: UserProfilePublic | null;
+  onOpenGoogleAuth?: () => void;
+  onNavigateWorkspace?: (ws: WorkspaceId) => void;
 }
 
 export const AITeamWorkspace: React.FC<AITeamWorkspaceProps> = ({
   preferences,
   onUpdatePreferences,
+  user,
+  onOpenGoogleAuth,
+  onNavigateWorkspace,
 }) => {
   return (
     <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
@@ -90,7 +97,11 @@ export const AITeamWorkspace: React.FC<AITeamWorkspaceProps> = ({
 
       {/* Existing AI Team Configuration */}
       <GlassPanel className="p-5 sm:p-6">
-        <AITeamConfigPanel />
+        <AITeamConfigPanel
+          user={user}
+          onOpenGoogleAuth={onOpenGoogleAuth}
+          onNavigateWorkspace={onNavigateWorkspace}
+        />
       </GlassPanel>
     </div>
   );

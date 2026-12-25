@@ -101,3 +101,34 @@ async def verify_ai_team(
         "team": updated_team.model_dump(),
         "validation": validation.model_dump(),
     }
+
+
+@router.get("/providers/health")
+async def get_provider_health(
+    project_id: Optional[str] = None,
+    user: Optional[UserProfile] = Depends(get_optional_user),
+):
+    """Returns real-time provider rate-limit, cooldown, and token-usage telemetry.
+
+    Never fabricates unknown quota values; displays 'Not reported by provider'.
+    Verifies project ownership when project_id is provided.
+    """
+    from ..ai.rate_limits import ProviderRateLimitManager
+    from ..ai.token_budget import ContextBudgetManager
+    from ..storage import ProjectStorage
+
+    if project_id:
+        proj = ProjectStorage.get_by_id(project_id)
+        if not proj:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found.")
+        if proj.owner_user_id is not None and (user is None or proj.owner_user_id != user.id):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found.")
+
+    records = [
+        ProviderRateLimitManager.format_display(rec)
+        for rec in ProviderRateLimitManager.list_records(user_id=user.id if user else None)
+    ]
+    return {
+        "providers": records,
+        "token_usage": ContextBudgetManager.get_usage_summary(project_id=project_id),
+    }

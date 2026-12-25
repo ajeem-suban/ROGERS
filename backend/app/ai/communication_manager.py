@@ -22,6 +22,9 @@ from ..providers.resolver import (
 from ..security.stores import PreferencesStore
 from ..storage import ProjectStorage
 from .context_manager import ProjectContextManager
+from .model_router import DynamicModelRouter, ModelCandidate
+from .rate_limits import ProviderRateLimitManager
+from .token_budget import ContextBudgetManager, estimate_tokens
 from .models import (
     AICommunicationRecord,
     AIRole,
@@ -202,6 +205,17 @@ class ROGERSAICommunicationManager:
                             f"HYBRID mode requires verified capability for '{a.role}' ({a.provider_id}/{a.model_id})."
                         )
 
+        # Explicitly ignore any Ollama model_id lingering on a cloud provider
+        for a in all_enabled:
+            pid = a.provider_id.strip().lower()
+            mid = (a.model_id or "").strip().lower()
+            if pid in CLOUD_INFERENCE_PROVIDERS and (":" in mid and not mid.startswith("@cf/")):
+                # Ollama tags use name:tag format (e.g. qwen3:4b, llama3.2:3b)
+                if not any(tag_ok in mid for tag_ok in ("free", "beta", "latest", "exacto", "nitro", "floor", "extended", "thinking")):
+                    errors.append(
+                        f"Role '{a.role}' uses cloud provider '{a.provider_id}' with what appears to be a local Ollama model tag '{a.model_id}'. Select a valid {a.provider_id} model."
+                    )
+
         return TeamValidationResult(
             valid=len(errors) == 0,
             operating_mode=mode,
@@ -223,10 +237,20 @@ class ROGERSAICommunicationManager:
         """
         Runs live connection and capability checks on all enabled role assignments.
         Updates `verified`, `last_verified_at`, and `verification_error` on each role.
+        Online Mode NEVER contacts Ollama.
         """
         now = datetime.now(timezone.utc).isoformat()
         for role_key, assignment in team.roles.items():
             if not assignment.enabled:
+                continue
+            pid = assignment.provider_id.strip().lower()
+            if team.operating_mode == "online" and pid == "ollama":
+                assignment.is_local = True
+                assignment.verified = False
+                assignment.last_verified_at = now
+                assignment.verification_error = (
+                    "ONLINE mode does not use Ollama. Assign a cloud provider to this role."
+                )
                 continue
             try:
                 provider = resolve_provider(
@@ -255,6 +279,7 @@ class ROGERSAICommunicationManager:
         project: Optional[Project],
         team: Optional[AITeamConfig],
         user_id: Optional[str],
+        estimated_input_tokens: int = 0,
     ) -> Tuple[AIProvider, OperatingMode, Optional[RoleAssignment]]:
         if self.override_provider is not None:
             mode: OperatingMode = "local" if getattr(self.override_provider, "is_local", False) else "online"
@@ -289,9 +314,43 @@ class ROGERSAICommunicationManager:
                     f"Blocked non-cloud provider '{pid}' in ONLINE operating mode."
                 )
 
+            # Build explicitly configured candidate list (never silently switches against mode/config)
+            candidates: List[ModelCandidate] = [
+                ModelCandidate(
+                    provider_id=pid,
+                    model_id=assignment.model_id,
+                    is_local=self._is_local_provider(pid),
+                    verified=bool(assignment.verified),
+                    priority=10,
+                )
+            ]
+            if assignment.fallback_provider_id and assignment.fallback_model_id:
+                fb_pid = assignment.fallback_provider_id.strip().lower()
+                candidates.append(
+                    ModelCandidate(
+                        provider_id=fb_pid,
+                        model_id=assignment.fallback_model_id,
+                        is_local=self._is_local_provider(fb_pid),
+                        verified=False,
+                        priority=5,
+                    )
+                )
+
+            decision = DynamicModelRouter.select_model(
+                mode=team.operating_mode,
+                candidates=candidates,
+                estimated_input_tokens=estimated_input_tokens,
+                task_label=f"{role} task",
+                user_id=user_id,
+            )
+            if decision.selected is None:
+                raise AICommunicationError(decision.reason)
+
+            logger.info(f"[DynamicModelRouter] {decision.reason}")
+            chosen = decision.selected
             provider = resolve_provider(
-                provider_id=pid,
-                model=assignment.model_id,
+                provider_id=chosen.provider_id,
+                model=chosen.model_id,
                 user_id=user_id,
                 allow_env_fallback=(user_id is None),
                 num_ctx=team.num_ctx,
@@ -409,16 +468,72 @@ class ROGERSAICommunicationManager:
         """
         user_id = project.owner_user_id if project else None
         team = self.get_effective_team_config(project=project, user_id=user_id, explicit_config=self._explicit_team_config)
-        provider, mode, assignment = self._resolve_role_provider(role, project, team, user_id)
+        raw_ctx = relevant_context or {}
+        est_input_initial = estimate_tokens(instructions) + estimate_tokens(raw_ctx)
+
+        provider, mode, assignment = self._resolve_role_provider(
+            role, project, team, user_id, estimated_input_tokens=est_input_initial
+        )
 
         sanitized_context = self._enforce_hybrid_privacy(
             provider=provider,
             mode=mode,
             team=team,
-            context=relevant_context or {},
+            context=raw_ctx,
             has_source_code=has_source_code,
             has_test_output=has_test_output,
         )
+
+        # Pre-flight ContextBudgetManager check + automatic compaction before HTTP dispatch
+        pid_check = getattr(provider, "provider_id", getattr(provider, "name", "custom"))
+        mid_check = getattr(provider, "model_id", "default")
+        lim_rec = ProviderRateLimitManager.get_record(pid_check, mid_check, user_id=user_id)
+
+        budget_eval = ContextBudgetManager.evaluate_request(
+            system_prompt=instructions,
+            user_prompt=str(sanitized_context),
+            context_window=lim_rec.context_window,
+            tokens_per_minute=lim_rec.tokens_per_minute,
+            input_tokens_per_minute=lim_rec.input_tokens_per_minute,
+            remaining_tokens=lim_rec.current_remaining_tokens,
+        )
+        if not budget_eval.allowed and budget_eval.effective_budget_tokens is not None:
+            max_ctx_tokens = max(
+                256,
+                budget_eval.effective_budget_tokens
+                - budget_eval.reserved_output_tokens
+                - budget_eval.safety_margin_tokens,
+            )
+            rel_files = sanitized_context.get("relevant_files")
+            if isinstance(rel_files, dict) and rel_files:
+                ctx_copy = {k: v for k, v in sanitized_context.items() if k != "relevant_files"}
+                comp_ctx, comp_files, comp_report = ContextBudgetManager.compact_developer_context(
+                    ctx_copy,
+                    rel_files,
+                    max_total_tokens=max_ctx_tokens,
+                    priority_paths=input_refs or [],
+                )
+                comp_ctx["relevant_files"] = comp_files
+                sanitized_context = comp_ctx
+                logger.info(
+                    f"[ContextBudgetManager] Compacted context for {pid_check}/{mid_check}: "
+                    f"{comp_report['original_estimated_tokens']} -> {comp_report['final_estimated_tokens']} tokens "
+                    f"(dropped {len(comp_report['dropped_files'])} non-priority file(s))."
+                )
+                # Re-evaluate after compaction; refuse dispatch if still over budget
+                budget_eval = ContextBudgetManager.evaluate_request(
+                    system_prompt=instructions,
+                    user_prompt=str(sanitized_context),
+                    context_window=lim_rec.context_window,
+                    tokens_per_minute=lim_rec.tokens_per_minute,
+                    input_tokens_per_minute=lim_rec.input_tokens_per_minute,
+                    remaining_tokens=lim_rec.current_remaining_tokens,
+                )
+            if not budget_eval.allowed:
+                raise AICommunicationError(
+                    f"Request blocked before dispatch to {pid_check}/{mid_check}: {budget_eval.reason} "
+                    "Reduce task scope, split oversized implementation work, or wait for TPM reset."
+                )
 
         req = AITaskRequest(
             request_id=str(uuid.uuid4()),
@@ -446,6 +561,27 @@ class ROGERSAICommunicationManager:
             duration_ms = int((time.monotonic() - start) * 1000)
             pid_val = getattr(provider, "provider_id", getattr(provider, "name", "custom"))
             mid_val = getattr(provider, "model_id", "default")
+            actual_usage = getattr(provider, "last_usage", None)
+            if isinstance(actual_usage, dict):
+                ContextBudgetManager.record_usage(
+                    request_id=req.request_id,
+                    project_id=project.id if project else None,
+                    provider_id=pid_val,
+                    model_id=mid_val,
+                    input_tokens=int(actual_usage.get("prompt_tokens") or 0),
+                    output_tokens=int(actual_usage.get("completion_tokens") or 0),
+                    source="actual",
+                )
+            else:
+                ContextBudgetManager.record_usage(
+                    request_id=req.request_id,
+                    project_id=project.id if project else None,
+                    provider_id=pid_val,
+                    model_id=mid_val,
+                    input_tokens=budget_eval.estimated_input_tokens,
+                    output_tokens=0,
+                    source="estimated",
+                )
             resp = AITaskResponse(
                 request_id=req.request_id,
                 project_id=req.project_id,

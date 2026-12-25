@@ -174,16 +174,56 @@ Rules:
 
 
 def extract_json_object(raw_content: str) -> Dict[str, Any]:
-    """Parses a JSON object, stripping markdown code fences if present."""
+    """Parses a JSON object, stripping markdown fences or surrounding prose if present.
+
+    Raises ValueError / json.JSONDecodeError if no valid JSON object can be parsed.
+    Never fabricates data or accepts non-object JSON.
+    """
     text = raw_content.strip()
+    if not text:
+        raise ValueError("Empty model response")
+
     if text.startswith("```"):
         text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE)
         text = re.sub(r"\s*```$", "", text)
         text = text.strip()
-    parsed = json.loads(text)
-    if not isinstance(parsed, dict):
-        raise ValueError("Expected a JSON object from the model")
-    return parsed
+
+    # 1. Fast path: clean JSON object
+    try:
+        parsed = json.loads(text)
+        if not isinstance(parsed, dict):
+            raise ValueError("Expected a JSON object from the model")
+        return parsed
+    except json.JSONDecodeError as first_err:
+        # 2. Extract first fenced JSON block if model wrapped it in prose
+        fence_match = re.search(r"```(?:json)?\s*(\{[\s\S]*?\})\s*```", text, flags=re.IGNORECASE)
+        candidates: List[str] = []
+        if fence_match:
+            candidates.append(fence_match.group(1).strip())
+
+        # 3. Extract outermost balanced { ... } block
+        first_brace = text.find("{")
+        last_brace = text.rfind("}")
+        if first_brace != -1 and last_brace > first_brace:
+            candidates.append(text[first_brace : last_brace + 1].strip())
+
+        for cand in candidates:
+            try:
+                parsed = json.loads(cand)
+                if isinstance(parsed, dict):
+                    return parsed
+            except json.JSONDecodeError:
+                # 4. Retry candidate with trailing commas before } or ] removed
+                cleaned = re.sub(r",\s*([}\]])", r"\1", cand)
+                try:
+                    parsed = json.loads(cleaned)
+                    if isinstance(parsed, dict):
+                        return parsed
+                except json.JSONDecodeError:
+                    continue
+
+        # Re-raise the original JSONDecodeError with line/column diagnostics preserved
+        raise first_err
 
 
 class OllamaProvider(AIProvider):

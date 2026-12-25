@@ -31,9 +31,11 @@ class DevelopmentTask(BaseModel):
     depends_on: List[str] = Field(default_factory=list, description="IDs of prerequisite tasks that must pass before this task")
     status: str = Field(
         default="pending", 
-        description="Task implementation status: pending, inspecting, implementing, validating, testing, repairing, completed, verified, failed"
+        description="Task implementation status: pending, queued, in_progress, interrupted, failed, recovering, completed, verified"
     )
     implementation_result: Optional[TaskImplementationResult] = Field(default=None, description="Result of code implementation")
+    checkpoint: Optional[Dict[str, Any]] = Field(default=None, description="Persisted execution checkpoint for safe resume/retry")
+    execution_history: List[Dict[str, Any]] = Field(default_factory=list, description="Chronological sanitized execution, retry, and recovery history")
 
     @model_validator(mode="after")
     def ensure_id(self) -> "DevelopmentTask":
