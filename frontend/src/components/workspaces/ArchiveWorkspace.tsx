@@ -29,7 +29,7 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
           <button
             type="button"
             onClick={() => onNavigateWorkspace('command')}
-            className="px-4 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-[15px] font-semibold"
+            className="px-4 py-2.5 rounded-xl identity-accent-bg text-[15px] font-semibold"
           >
             New Mission
           </button>

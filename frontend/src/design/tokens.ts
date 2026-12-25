@@ -1,4 +1,189 @@
-import { WorkspaceId } from '../types';
+import { AvengerId, WorkspaceId } from '../types';
+
+export type IdentityId =
+  | 'steve_rogers'
+  | 'steve_rogers_stealth'
+  | 'tony_stark'
+  | 'tony_stark_arc'
+  | 'bruce_banner'
+  | 'hulk_smash'
+  | 'natasha_romanoff'
+  | 'natasha_red_room'
+  | 'clint_barton'
+  | 'clint_ronin'
+  | 'thor'
+  | 'thor_stormbreaker';
+
+export interface IdentityPaletteSpec {
+  id: IdentityId;
+  avengerId: AvengerId;
+  characterName: string;
+  identityLabel: string;
+  modeType: 'primary' | 'alternate';
+  department: string;
+  description: string;
+  primaryHex: string;
+  secondaryHex: string;
+  alternateOf?: IdentityId;
+}
+
+export const ROGERS_IDENTITIES: IdentityPaletteSpec[] = [
+  {
+    id: 'steve_rogers',
+    avengerId: 'steve_rogers',
+    characterName: 'Steve Rogers',
+    identityLabel: 'Captain America',
+    modeType: 'primary',
+    department: 'Central Command',
+    description: 'Balanced strategic command palette in Command Blue, Mission Red, and Shield White.',
+    primaryHex: '#1D4ED8',
+    secondaryHex: '#DC2626',
+  },
+  {
+    id: 'steve_rogers_stealth',
+    avengerId: 'steve_rogers',
+    characterName: 'Steve Rogers',
+    identityLabel: 'Stealth Command',
+    modeType: 'alternate',
+    department: 'Central Command',
+    description: 'Low-contrast slate and muted crimson operational mode for focused late-night command.',
+    primaryHex: '#1E293B',
+    secondaryHex: '#B91C1C',
+    alternateOf: 'steve_rogers',
+  },
+  {
+    id: 'tony_stark',
+    avengerId: 'tony_stark',
+    characterName: 'Tony Stark',
+    identityLabel: 'Iron Man',
+    modeType: 'primary',
+    department: 'Design & Architecture',
+    description: 'Precision crimson and amber palette for systems engineering and architecture blueprints.',
+    primaryHex: '#B91C1C',
+    secondaryHex: '#D97706',
+  },
+  {
+    id: 'tony_stark_arc',
+    avengerId: 'tony_stark',
+    characterName: 'Tony Stark',
+    identityLabel: 'Arc Systems',
+    modeType: 'alternate',
+    department: 'Design & Architecture',
+    description: 'Clean technical cyan and gold operational mode for high-density architecture review.',
+    primaryHex: '#0369A1',
+    secondaryHex: '#D97706',
+    alternateOf: 'tony_stark',
+  },
+  {
+    id: 'bruce_banner',
+    avengerId: 'bruce_banner',
+    characterName: 'Bruce Banner',
+    identityLabel: 'Core Engineering',
+    modeType: 'primary',
+    department: 'Development',
+    description: 'Calm analytical emerald palette for focused software engineering and code synthesis.',
+    primaryHex: '#15803D',
+    secondaryHex: '#0F766E',
+  },
+  {
+    id: 'hulk_smash',
+    avengerId: 'bruce_banner',
+    characterName: 'Bruce Banner',
+    identityLabel: 'Hulk Smash Mode',
+    modeType: 'alternate',
+    department: 'Bug & Security Repair',
+    description: 'High-priority repair operational mode signaling active diagnosis and remediation.',
+    primaryHex: '#B91C1C',
+    secondaryHex: '#15803D',
+    alternateOf: 'bruce_banner',
+  },
+  {
+    id: 'natasha_romanoff',
+    avengerId: 'natasha_romanoff',
+    characterName: 'Natasha Romanoff',
+    identityLabel: 'Black Widow',
+    modeType: 'primary',
+    department: 'Testing & Security',
+    description: 'Tactical amber-orange and charcoal palette for security verification and QA audits.',
+    primaryHex: '#C2410C',
+    secondaryHex: '#18181B',
+  },
+  {
+    id: 'natasha_red_room',
+    avengerId: 'natasha_romanoff',
+    characterName: 'Natasha Romanoff',
+    identityLabel: 'Red Room Ops',
+    modeType: 'alternate',
+    department: 'Testing & Security',
+    description: 'Deep rose-crimson operational mode for Red Siren threat hunting and penetration reviews.',
+    primaryHex: '#9F1239',
+    secondaryHex: '#27272A',
+    alternateOf: 'natasha_romanoff',
+  },
+  {
+    id: 'clint_barton',
+    avengerId: 'clint_barton',
+    characterName: 'Clint Barton',
+    identityLabel: 'Hawkeye',
+    modeType: 'primary',
+    department: 'Accuracy & Evidence',
+    description: 'Measured royal purple and slate palette for precision evidence and citation verification.',
+    primaryHex: '#7E22CE',
+    secondaryHex: '#1E293B',
+  },
+  {
+    id: 'clint_ronin',
+    avengerId: 'clint_barton',
+    characterName: 'Clint Barton',
+    identityLabel: 'Ronin Precision',
+    modeType: 'alternate',
+    department: 'Accuracy & Evidence',
+    description: 'High-contrast violet and gold operational mode for zero-tolerance regression audits.',
+    primaryHex: '#5B21B6',
+    secondaryHex: '#CA8A04',
+    alternateOf: 'clint_barton',
+  },
+  {
+    id: 'thor',
+    avengerId: 'thor',
+    characterName: 'Thor',
+    identityLabel: 'God of Thunder',
+    modeType: 'primary',
+    department: 'DevOps & Infrastructure',
+    description: 'Asgardian gold and royal blue palette for infrastructure health and release readiness.',
+    primaryHex: '#A16207',
+    secondaryHex: '#1D4ED8',
+  },
+  {
+    id: 'thor_stormbreaker',
+    avengerId: 'thor',
+    characterName: 'Thor',
+    identityLabel: 'Stormbreaker',
+    modeType: 'alternate',
+    department: 'DevOps & Infrastructure',
+    description: 'Teal-storm and blue operational mode for deployment execution and reliability recovery.',
+    primaryHex: '#0F766E',
+    secondaryHex: '#1D4ED8',
+    alternateOf: 'thor',
+  },
+];
+
+export const IDENTITY_MAP: Record<IdentityId, IdentityPaletteSpec> = ROGERS_IDENTITIES.reduce(
+  (acc, item) => {
+    acc[item.id] = item;
+    return acc;
+  },
+  {} as Record<IdentityId, IdentityPaletteSpec>
+);
+
+export const AVENGER_ALTERNATE_IDENTITY: Record<AvengerId, IdentityId> = {
+  steve_rogers: 'steve_rogers_stealth',
+  tony_stark: 'tony_stark_arc',
+  bruce_banner: 'hulk_smash',
+  natasha_romanoff: 'natasha_red_room',
+  clint_barton: 'clint_ronin',
+  thor: 'thor_stormbreaker',
+};
 
 export interface WorkspaceTheme {
   id: WorkspaceId;

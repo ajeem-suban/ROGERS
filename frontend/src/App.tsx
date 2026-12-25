@@ -7,6 +7,7 @@ import { StartupSequence } from './components/StartupSequence';
 import { CommandTerminal, OperationLogItem } from './components/CommandTerminal';
 import { CommandNavigation } from './components/CommandNavigation';
 import { RedSirenBanner } from './components/RedSirenBanner';
+import { IdentitySwitcherDialog } from './components/IdentitySwitcherDialog';
 import { CommandDashboard } from './components/CommandDashboard';
 import { DesignWorkspace } from './components/workspaces/DesignWorkspace';
 import { DevelopmentWorkspace } from './components/workspaces/DevelopmentWorkspace';
@@ -19,6 +20,8 @@ import { SettingsWorkspace } from './components/workspaces/SettingsWorkspace';
 import {
   AVENGERS_DIALOGUES,
   DEFAULT_APP_PREFERENCES,
+  IDENTITY_MAP,
+  IdentityId,
   RogersAppPreferences,
   WORKSPACE_THEMES,
 } from './design/tokens';
@@ -73,12 +76,33 @@ function resolveThemeMode(theme: 'light' | 'dark' | 'system'): 'light' | 'dark' 
   return 'light';
 }
 
+function loadInitialIdentity(): IdentityId {
+  try {
+    const saved = window.localStorage.getItem('rogers_identity') as IdentityId | null;
+    if (saved && saved in IDENTITY_MAP) return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return 'steve_rogers';
+}
+
+function loadInitialSidebarCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem('rogers_sidebar_collapsed') === '1';
+  } catch {
+    return false;
+  }
+}
+
 export const App: React.FC = () => {
   const [startupDone, setStartupDone] = useState(false);
   const [theme, setTheme] = useState<'light' | 'dark' | 'system'>(loadInitialTheme);
   const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>(() =>
     resolveThemeMode(loadInitialTheme())
   );
+  const [activeIdentity, setActiveIdentity] = useState<IdentityId>(loadInitialIdentity);
+  const [isIdentitySwitcherOpen, setIsIdentitySwitcherOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(loadInitialSidebarCollapsed);
   const [appPrefs, setAppPrefs] = useState<RogersAppPreferences>(loadAppPreferences);
   const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceId>(
     loadAppPreferences().defaultWorkspace
@@ -132,8 +156,27 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const root = document.documentElement;
+    root.setAttribute('data-identity', activeIdentity);
+    try {
+      window.localStorage.setItem('rogers_identity', activeIdentity);
+    } catch {
+      // ignore storage errors
+    }
+  }, [activeIdentity]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('rogers_sidebar_collapsed', sidebarCollapsed ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+  }, [sidebarCollapsed]);
+
+  useEffect(() => {
+    const root = document.documentElement;
     const scaleMap = { standard: '0.95', comfortable: '1', large: '1.08' };
     root.style.setProperty('--rogers-font-scale', scaleMap[appPrefs.fontSize]);
+    root.setAttribute('data-density', appPrefs.density);
     if (appPrefs.reducedMotion) {
       root.classList.add('reduced-motion');
     } else {
@@ -424,9 +467,21 @@ export const App: React.FC = () => {
             onNavigateWorkspace={setActiveWorkspace}
             authenticatedUser={authUser}
             activeProjectName={currentProject?.name}
+            activeProject={currentProject}
             activeIssuesCount={activeIssuesCount}
+            issues={issues}
+            operationLogs={operationLogs}
             resolvedTheme={resolvedTheme}
             onToggleTheme={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
+            activeIdentity={activeIdentity}
+            onOpenIdentitySwitcher={() => setIsIdentitySwitcherOpen(true)}
+            operatingModeLabel={
+              authPrefs?.ai_team?.operating_mode
+                ? `MODE: ${authPrefs.ai_team.operating_mode.toUpperCase()}`
+                : authUser
+                ? 'AUTHENTICATED'
+                : 'LOCAL TACTICAL'
+            }
           />
 
           <RedSirenBanner
@@ -436,7 +491,7 @@ export const App: React.FC = () => {
           />
 
           {contextualBanner && (
-            <div className="bg-blue-700 text-white px-4 py-2 text-center text-sm font-mono font-semibold tracking-wider">
+            <div className="identity-accent-bg px-4 py-2 text-center text-sm font-mono font-semibold tracking-wider">
               {contextualBanner}
             </div>
           )}
@@ -470,6 +525,8 @@ export const App: React.FC = () => {
               onSelectWorkspace={setActiveWorkspace}
               issues={issues}
               hasActiveProject={Boolean(currentProject)}
+              collapsed={sidebarCollapsed}
+              onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
             />
 
             <main className="flex-1 min-w-0">
@@ -481,6 +538,8 @@ export const App: React.FC = () => {
                   systemHealth={systemHealth}
                   preferences={appPrefs}
                   isLoadingStage={isLoadingStage}
+                  activeIdentity={activeIdentity}
+                  onSelectIdentity={setActiveIdentity}
                   onStartProject={handleStartProject}
                   onSelectProject={handleSelectProject}
                   onNavigateWorkspace={setActiveWorkspace}
@@ -586,6 +645,16 @@ export const App: React.FC = () => {
                   appPreferences={appPrefs}
                   theme={theme}
                   onChangeTheme={setTheme}
+                  activeIdentity={activeIdentity}
+                  onChangeIdentity={(id) => {
+                    setActiveIdentity(id);
+                    const spec = IDENTITY_MAP[id];
+                    appendLog({
+                      command: `identity ${id}`,
+                      status: 'ACKNOWLEDGED',
+                      output: `Global theme switched to ${spec.characterName} — ${spec.identityLabel} (${spec.modeType}).`,
+                    });
+                  }}
                   onUpdateAppPreferences={updateAppPreferences}
                   onOpenGoogleAuth={() => setIsAuthModalOpen(true)}
                   onUserUpdated={(u) => setAuthUser(u)}
@@ -602,11 +671,26 @@ export const App: React.FC = () => {
             </main>
           </div>
 
-          <footer className="border-t border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 py-4 text-center text-xs text-slate-500 dark:text-slate-400 font-mono">
-            ROGERS STRATEGIC ENGINEERING PLATFORM • CAPTAIN AMERICA COMMAND IDENTITY • LIQUID GLASS WORKSTATION
+          <footer className="border-t border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 py-3.5 px-4 text-center text-xs text-slate-500 dark:text-slate-400 font-mono">
+            ROGERS STRATEGIC ENGINEERING PLATFORM • {IDENTITY_MAP[activeIdentity].characterName.toUpperCase()} ({IDENTITY_MAP[activeIdentity].identityLabel.toUpperCase()}) • {resolvedTheme.toUpperCase()} MODE
           </footer>
         </div>
       )}
+
+      <IdentitySwitcherDialog
+        open={isIdentitySwitcherOpen}
+        activeIdentity={activeIdentity}
+        onSelectIdentity={(id) => {
+          setActiveIdentity(id);
+          const spec = IDENTITY_MAP[id];
+          appendLog({
+            command: `identity ${id}`,
+            status: 'ACKNOWLEDGED',
+            output: `Global theme switched to ${spec.characterName} — ${spec.identityLabel} (${spec.modeType}).`,
+          });
+        }}
+        onClose={() => setIsIdentitySwitcherOpen(false)}
+      />
 
       <GoogleAuthModal
         isOpen={isAuthModalOpen}

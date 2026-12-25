@@ -16,11 +16,12 @@ import {
 } from 'lucide-react';
 import {
   DASHBOARD_EASTER_EGGS,
+  IdentityId,
   MISSION_LIFECYCLE,
   RogersAppPreferences,
 } from '../design/tokens';
 import { Project, RedSirenIssue, WorkspaceId } from '../types';
-import { GlassPanel, StatusBadge, WorkspaceHeader } from './ui/CommandPrimitives';
+import { GlassPanel, MetricCard, StatusBadge, WorkspaceHeader } from './ui/CommandPrimitives';
 import { ProjectForm } from './ProjectForm';
 import { AvengersCommandCenter } from './AvengersCommandCenter';
 import { PostDeliverySupportPanel } from './PostDeliverySupportPanel';
@@ -32,6 +33,8 @@ interface CommandDashboardProps {
   systemHealth: { status: string; active_provider: string } | null;
   preferences: RogersAppPreferences;
   isLoadingStage: boolean;
+  activeIdentity?: IdentityId;
+  onSelectIdentity?: (id: IdentityId) => void;
   onStartProject: (name: string, idea: string) => Promise<void>;
   onSelectProject: (project: Project) => void;
   onNavigateWorkspace: (ws: WorkspaceId) => void;
@@ -45,6 +48,8 @@ export const CommandDashboard: React.FC<CommandDashboardProps> = ({
   systemHealth,
   preferences,
   isLoadingStage,
+  activeIdentity,
+  onSelectIdentity,
   onStartProject,
   onSelectProject,
   onNavigateWorkspace,
@@ -99,7 +104,7 @@ export const CommandDashboard: React.FC<CommandDashboardProps> = ({
             <button
               type="button"
               onClick={() => setShowNewMissionForm((v) => !v)}
-              className="px-4 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-[15px] font-semibold shadow-sm transition-colors flex items-center gap-2"
+              className="px-4 py-2.5 rounded-xl identity-accent-bg text-[15px] font-semibold shadow-sm transition-colors flex items-center gap-2"
             >
               <Plus className="w-4 h-4" />
               <span>{showNewMissionForm && currentProject ? 'Hide Mission Brief' : 'New Mission'}</span>
@@ -148,8 +153,48 @@ export const CommandDashboard: React.FC<CommandDashboardProps> = ({
         </GlassPanel>
       )}
 
+      {/* Operational Status Summary — real backend metrics only */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <MetricCard
+          label="Active Mission"
+          value={currentProject ? currentProject.name : 'Standby'}
+          helper={currentProject ? `Stage: ${currentProject.current_stage || 'research'}` : 'No mission selected'}
+          tone="identity"
+        />
+        <MetricCard
+          label="Tasks Verified"
+          value={
+            currentProject?.blueprint?.development_tasks?.length
+              ? `${currentProject.blueprint.development_tasks.filter((t) => t.status === 'verified' || t.status === 'completed').length}/${currentProject.blueprint.development_tasks.length}`
+              : '0/0'
+          }
+          helper={currentProject ? `Status: ${currentProject.status}` : 'Awaiting mission blueprint'}
+          tone="green"
+        />
+        <MetricCard
+          label="Approvals Pending"
+          value={
+            currentProject
+              ? Object.values(currentProject.stages || {}).filter((s) => s.status === 'waiting_approval').length
+              : 0
+          }
+          helper="Human-in-the-loop gates"
+          tone="amber"
+        />
+        <MetricCard
+          label="Red Siren Alerts"
+          value={activeIssues.length}
+          helper={activeIssues.length > 0 ? 'Requires validation & repair' : 'Security perimeter clear'}
+          tone={activeIssues.length > 0 ? 'red' : 'green'}
+        />
+      </div>
+
       {/* ROGERS 2.0 Avengers Command Center */}
-      <AvengersCommandCenter project={currentProject} />
+      <AvengersCommandCenter
+        project={currentProject}
+        activeIdentity={activeIdentity}
+        onSelectIdentity={onSelectIdentity}
+      />
 
       {/* ROGERS 2.0 Project Delivery, Setup Guide & Post-Delivery Support */}
       {currentProject && <PostDeliverySupportPanel project={currentProject} />}

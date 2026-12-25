@@ -29,7 +29,12 @@ import {
   updatePreferences,
   updateProfile,
 } from '../../api/rogers';
-import { AVENGERS_DIALOGUES, RogersAppPreferences } from '../../design/tokens';
+import {
+  AVENGERS_DIALOGUES,
+  IdentityId,
+  ROGERS_IDENTITIES,
+  RogersAppPreferences,
+} from '../../design/tokens';
 import {
   CredentialMetadata,
   PrivacyDataSummary,
@@ -57,6 +62,8 @@ interface SettingsWorkspaceProps {
   appPreferences: RogersAppPreferences;
   theme: 'light' | 'dark' | 'system';
   onChangeTheme: (theme: 'light' | 'dark' | 'system') => void;
+  activeIdentity?: IdentityId;
+  onChangeIdentity?: (id: IdentityId) => void;
   onUpdateAppPreferences: (partial: Partial<RogersAppPreferences>) => void;
   onOpenGoogleAuth: () => void;
   onUserUpdated: (user: UserProfilePublic) => void;
@@ -81,6 +88,8 @@ export const SettingsWorkspace: React.FC<SettingsWorkspaceProps> = ({
   appPreferences,
   theme,
   onChangeTheme,
+  activeIdentity = 'steve_rogers',
+  onChangeIdentity,
   onUpdateAppPreferences,
   onOpenGoogleAuth,
   onUserUpdated,
@@ -357,7 +366,7 @@ export const SettingsWorkspace: React.FC<SettingsWorkspaceProps> = ({
 
           {section === 'appearance' && (
             <GlassPanel className="p-6 space-y-5">
-              <h2 className="text-[22px] font-bold text-slate-900 dark:text-slate-100">
+              <h2 className="text-[1.375rem] font-bold text-slate-900 dark:text-slate-100">
                 Appearance, Theme & Typography
               </h2>
               <div className="space-y-4 text-[15px]">
@@ -383,7 +392,7 @@ export const SettingsWorkspace: React.FC<SettingsWorkspaceProps> = ({
                         }}
                         className={`px-4 py-2 rounded-xl border font-semibold capitalize transition-colors ${
                           theme === t
-                            ? 'bg-blue-700 text-white border-blue-700'
+                            ? 'identity-accent-bg border-transparent'
                             : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'
                         }`}
                       >
@@ -405,8 +414,8 @@ export const SettingsWorkspace: React.FC<SettingsWorkspaceProps> = ({
                         onClick={() => onUpdateAppPreferences({ fontSize: sz })}
                         className={`px-4 py-2 rounded-xl border font-semibold capitalize ${
                           appPreferences.fontSize === sz
-                            ? 'bg-blue-700 text-white border-blue-700'
-                            : 'bg-white text-slate-700 border-slate-300'
+                            ? 'identity-accent-bg border-transparent'
+                            : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'
                         }`}
                       >
                         {sz}
@@ -416,7 +425,7 @@ export const SettingsWorkspace: React.FC<SettingsWorkspaceProps> = ({
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-800 mb-1.5">
+                  <label className="block font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
                     Interface Density
                   </label>
                   <div className="flex flex-wrap gap-2">
@@ -427,8 +436,8 @@ export const SettingsWorkspace: React.FC<SettingsWorkspaceProps> = ({
                         onClick={() => onUpdateAppPreferences({ density: d })}
                         className={`px-4 py-2 rounded-xl border font-semibold capitalize ${
                           appPreferences.density === d
-                            ? 'bg-blue-700 text-white border-blue-700'
-                            : 'bg-white text-slate-700 border-slate-300'
+                            ? 'identity-accent-bg border-transparent'
+                            : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'
                         }`}
                       >
                         {d}
@@ -436,6 +445,58 @@ export const SettingsWorkspace: React.FC<SettingsWorkspaceProps> = ({
                     ))}
                   </div>
                 </div>
+
+                {onChangeIdentity && (
+                  <div className="pt-3 border-t border-slate-200 dark:border-slate-700 space-y-2.5">
+                    <div>
+                      <label className="block font-semibold text-slate-800 dark:text-slate-200">
+                        Global Operational Identity (12 Themes)
+                      </label>
+                      <p className="text-xs text-slate-600 dark:text-slate-400">
+                        Each Avenger has a primary identity and an alternate operational mode. Selecting one updates the global accent tokens across the entire app without creating another agent.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                      {ROGERS_IDENTITIES.map((spec) => {
+                        const active = activeIdentity === spec.id;
+                        return (
+                          <button
+                            key={spec.id}
+                            type="button"
+                            onClick={() => onChangeIdentity(spec.id)}
+                            className={`text-left p-3 rounded-xl border transition-colors ${
+                              active
+                                ? 'identity-accent-soft border-2 font-semibold'
+                                : 'bg-white dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="flex items-center gap-1.5">
+                                <span
+                                  className="w-3 h-3 rounded-full shrink-0"
+                                  style={{ backgroundColor: spec.primaryHex }}
+                                />
+                                <span
+                                  className="w-2 h-2 rounded-full shrink-0"
+                                  style={{ backgroundColor: spec.secondaryHex }}
+                                />
+                              </span>
+                              <span className="text-[10px] font-mono uppercase text-slate-500 dark:text-slate-400">
+                                {spec.modeType === 'alternate' ? 'ALT' : 'PRIMARY'}
+                              </span>
+                            </div>
+                            <div className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-1.5">
+                              {spec.identityLabel}
+                            </div>
+                            <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                              {spec.characterName}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             </GlassPanel>
           )}

@@ -32,11 +32,18 @@ import {
   AvengersWorkflowState,
   Project,
 } from '../types';
-import { AVENGERS_CHARACTER_THEMES } from '../design/tokens';
-import { GlassPanel, StatusBadge } from './ui/CommandPrimitives';
+import {
+  AVENGER_ALTERNATE_IDENTITY,
+  AVENGERS_CHARACTER_THEMES,
+  IDENTITY_MAP,
+  IdentityId,
+} from '../design/tokens';
+import { ConfirmDialog, GlassPanel, ProgressBar, StatusBadge } from './ui/CommandPrimitives';
 
 interface AvengersCommandCenterProps {
   project: Project | null;
+  activeIdentity?: IdentityId;
+  onSelectIdentity?: (id: IdentityId) => void;
 }
 
 const DEFAULT_ROSTER: AvengerIdentitySpec[] = [
@@ -168,7 +175,11 @@ function playOriginalAssembleChime(): void {
   }
 }
 
-export const AvengersCommandCenter: React.FC<AvengersCommandCenterProps> = ({ project }) => {
+export const AvengersCommandCenter: React.FC<AvengersCommandCenterProps> = ({
+  project,
+  activeIdentity = 'steve_rogers',
+  onSelectIdentity,
+}) => {
   const [roster, setRoster] = useState<AvengerIdentitySpec[]>(DEFAULT_ROSTER);
   const [workflowState, setWorkflowState] = useState<AvengersWorkflowState | null>(null);
   const [taskType, setTaskType] = useState<AvengersTaskType>('full_lifecycle');
@@ -176,6 +187,7 @@ export const AvengersCommandCenter: React.FC<AvengersCommandCenterProps> = ({ pr
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [assembleBanner, setAssembleBanner] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(false);
+  const [pendingSwitchId, setPendingSwitchId] = useState<IdentityId | null>(null);
   const [animationsEnabled, setAnimationsEnabled] = useState(() => {
     if (typeof window !== 'undefined' && window.matchMedia) {
       return !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -266,7 +278,27 @@ export const AvengersCommandCenter: React.FC<AvengersCommandCenterProps> = ({ pr
   const steveSpec = roster.find((a) => a.agent_id === 'steve_rogers') || DEFAULT_ROSTER[0];
   const steveTheme = AVENGERS_CHARACTER_THEMES.steve_rogers;
   const steveRuntime = workflowState?.agents?.steve_rogers;
+  const steveAltId = AVENGER_ALTERNATE_IDENTITY.steve_rogers;
+  const steveIsActive =
+    activeIdentity === 'steve_rogers' || activeIdentity === steveAltId;
   const specialists = roster.filter((a) => a.agent_id !== 'steve_rogers');
+  const pendingSpec = pendingSwitchId ? IDENTITY_MAP[pendingSwitchId] : null;
+
+  const progressForStatus = (status: AgentExecutionStatus) => {
+    switch (status) {
+      case 'COMPLETED':
+        return 100;
+      case 'RUNNING':
+        return 62;
+      case 'REQUIRES_APPROVAL':
+        return 75;
+      case 'FAILED':
+      case 'BLOCKED':
+        return 35;
+      default:
+        return 0;
+    }
+  };
 
   return (
     <GlassPanel className="p-5 sm:p-6 space-y-5" data-testid="avengers-command-center">
@@ -301,7 +333,43 @@ export const AvengersCommandCenter: React.FC<AvengersCommandCenterProps> = ({ pr
               Provider: {steveRuntime?.assigned_provider || 'configured'} /{' '}
               {steveRuntime?.assigned_model || 'default'}
               {workflowState?.active_agent && ` • Active Agent: ${workflowState.active_agent}`}
+              {project && ` • Mission: ${project.name}`}
             </div>
+            {onSelectIdentity && (
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (activeIdentity !== 'steve_rogers') setPendingSwitchId('steve_rogers');
+                  }}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold border transition-colors ${
+                    activeIdentity === 'steve_rogers'
+                      ? 'identity-accent-bg border-transparent'
+                      : 'bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  {activeIdentity === 'steve_rogers' ? 'Active: ' : ''}Captain America
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (activeIdentity !== steveAltId) setPendingSwitchId(steveAltId);
+                  }}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold border transition-colors ${
+                    activeIdentity === steveAltId
+                      ? 'identity-accent-bg border-transparent'
+                      : 'bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  {activeIdentity === steveAltId ? 'Active: ' : 'Alt Mode: '}Stealth Command
+                </button>
+                {steveIsActive && (
+                  <span className="text-[11px] font-mono identity-accent-text font-semibold">
+                    Global Theme Active
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           {project && (
@@ -485,6 +553,19 @@ export const AvengersCommandCenter: React.FC<AvengersCommandCenterProps> = ({ pr
                 Provider: {rt?.assigned_provider || 'unconfigured'} / {rt?.assigned_model || 'default'}
               </div>
 
+              <ProgressBar
+                value={progressForStatus(status)}
+                tone={
+                  status === 'COMPLETED'
+                    ? 'green'
+                    : status === 'FAILED' || status === 'BLOCKED' || isHulkSmashActive
+                    ? 'red'
+                    : status === 'REQUIRES_APPROVAL'
+                    ? 'amber'
+                    : 'identity'
+                }
+              />
+
               {skippedReason ? (
                 <p className="text-xs text-slate-500 dark:text-slate-400 italic">
                   Skipped: {skippedReason}
@@ -502,6 +583,42 @@ export const AvengersCommandCenter: React.FC<AvengersCommandCenterProps> = ({ pr
                   )}
                 </div>
               )}
+
+              {onSelectIdentity && (() => {
+                const primaryId = spec.agent_id as IdentityId;
+                const altId = AVENGER_ALTERNATE_IDENTITY[spec.agent_id];
+                const altSpec = IDENTITY_MAP[altId];
+                return (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-200/80 dark:border-slate-700/80">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (activeIdentity !== primaryId) setPendingSwitchId(primaryId);
+                      }}
+                      className={`px-2 py-1 rounded-md text-[11px] font-mono font-semibold border transition-colors ${
+                        activeIdentity === primaryId
+                          ? 'identity-accent-bg border-transparent'
+                          : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+                      }`}
+                    >
+                      {activeIdentity === primaryId ? 'Active: ' : ''}{spec.codename}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (activeIdentity !== altId) setPendingSwitchId(altId);
+                      }}
+                      className={`px-2 py-1 rounded-md text-[11px] font-mono font-semibold border transition-colors ${
+                        activeIdentity === altId
+                          ? 'identity-accent-bg border-transparent'
+                          : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+                      }`}
+                    >
+                      {activeIdentity === altId ? 'Active: ' : 'Alt: '}{altSpec.identityLabel}
+                    </button>
+                  </div>
+                );
+              })()}
 
               {rt?.errors && rt.errors.length > 0 && (
                 <div className="text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/50 p-2 rounded-lg border border-red-200 dark:border-red-800">
@@ -543,6 +660,25 @@ export const AvengersCommandCenter: React.FC<AvengersCommandCenterProps> = ({ pr
           </div>
         </div>
       )}
+      <ConfirmDialog
+        open={Boolean(pendingSpec)}
+        title={pendingSpec ? `Switch Global Identity to ${pendingSpec.identityLabel}?` : ''}
+        description={
+          pendingSpec
+            ? `Switching to ${pendingSpec.characterName}'s ${
+                pendingSpec.modeType === 'alternate' ? 'alternate operational mode' : 'primary identity'
+              } updates the global ROGERS color system. It does not create another agent.`
+            : ''
+        }
+        confirmLabel="Switch Identity"
+        onConfirm={() => {
+          if (pendingSwitchId && onSelectIdentity) {
+            onSelectIdentity(pendingSwitchId);
+          }
+          setPendingSwitchId(null);
+        }}
+        onCancel={() => setPendingSwitchId(null)}
+      />
     </GlassPanel>
   );
 };
