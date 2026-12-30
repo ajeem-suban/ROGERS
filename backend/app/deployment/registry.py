@@ -5,11 +5,9 @@ DeploymentProvider implementation.
 """
 
 from .providers.docker_provider import DockerProvider
-from .providers.vercel_provider import VercelProvider
 
 _provider_map = {
     "docker": DockerProvider(),
-    "vercel": VercelProvider(),
 }
 
 def get_provider(name: str):

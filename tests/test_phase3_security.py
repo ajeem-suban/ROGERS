@@ -44,3 +44,14 @@ async def test_f1_loopback_allowed_when_auth_disabled(monkeypatch):
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         res = await ac.get("/api/projects")
         assert res.status_code == 200
+
+
+def test_f2_unused_vercel_provider_removed():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    vp_path = root / "backend" / "app" / "deployment" / "providers" / "vercel_provider.py"
+    reg_text = (root / "backend" / "app" / "deployment" / "registry.py").read_text(encoding="utf-8")
+    assert not vp_path.exists()
+    assert "VercelProvider" not in reg_text
+    assert "vercel_provider" not in reg_text
