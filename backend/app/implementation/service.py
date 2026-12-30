@@ -142,7 +142,8 @@ def run_safe_validation(project_dir: Path) -> ValidationResult:
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
-            timeout=15
+            timeout=15,
+            env=_build_sanitized_subprocess_env(backend_dir),
         )
 
         if result.returncode == 0:

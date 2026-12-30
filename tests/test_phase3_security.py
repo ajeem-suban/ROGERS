@@ -129,3 +129,28 @@ def test_f5_delivery_security_audit_defaults_false_without_evidence():
     assert audit["snapshot_protection_active"] is False
     assert audit["shell_execution_blocked"] is False
     assert audit["write_target_validated"] is False
+
+
+def test_f7_run_safe_validation_passes_sanitized_env(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    from backend.app.implementation.service import run_safe_validation
+
+    monkeypatch.setenv("ROGERS_MASTER_KEY", "fake-secret-for-f7")
+    monkeypatch.setenv("UNLISTED_SECRET_VAR", "fake-unlisted-for-f7")
+    backend_dir = tmp_path / "backend"
+    backend_dir.mkdir(parents=True)
+
+    captured = {}
+
+    def fake_run(cmd, **kwargs):
+        captured["env"] = kwargs.get("env")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    with patch("backend.app.implementation.service.subprocess.run", side_effect=fake_run):
+        res = run_safe_validation(tmp_path)
+
+    assert res.status == "passed"
+    assert captured["env"] is not None
+    assert "ROGERS_MASTER_KEY" not in captured["env"]
+    assert "UNLISTED_SECRET_VAR" not in captured["env"]
