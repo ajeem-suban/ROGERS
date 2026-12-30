@@ -1,3 +1,4 @@
+import asyncio
 import os
 import re
 import sys
@@ -195,7 +196,7 @@ def run_safe_tests(project_dir: Path, timeout: float = 30.0) -> TestResult:
     if (os.getenv("ROGERS_ALLOW_CODE_EXEC", "").lower() != "true"
             or os.getenv("ROGERS_ENV", "").lower() == "production"):
         return TestResult(
-            status="no_tests", exit_code=0,
+            status="blocked", exit_code=0,
             stdout="Test execution is disabled on this server.", stderr="",
             duration_seconds=0.0, tests_total=0, tests_passed=0,
             tests_failed=0, tests_skipped=0,
@@ -476,7 +477,7 @@ class TaskImplementationService:
             target_task.status = "validating"
             ProjectStorage.save(project)
 
-            validation = run_safe_validation(project_dir)
+            validation = await asyncio.to_thread(run_safe_validation, project_dir)
             if validation.status == "passed":
                 log("VALIDATE", "Static bytecode & syntax compilation passed with 0 errors", level="success")
                 MissionEventBus.emit(
@@ -508,7 +509,7 @@ class TaskImplementationService:
                 message=f"Testing started for '{target_task.title}'.",
                 agent="tester",
             )
-            test_result = run_safe_tests(project_dir)
+            test_result = await asyncio.to_thread(run_safe_tests, project_dir)
 
             repair_attempts: List[RepairAttempt] = []
             is_verified = False
@@ -525,6 +526,18 @@ class TaskImplementationService:
                     target_task.status = "failed"
                     overall_status = "failed"
                     is_verified = False
+                    log("VERIFY", "Task static validation failed", level="error")
+
+            elif test_result.status == "blocked":
+                log("TEST", "Tests were skipped because code execution is disabled on this server.", level="warning")
+                is_verified = False
+                if validation.status == "passed":
+                    target_task.status = "completed"
+                    overall_status = "success"
+                    log("VERIFY", "Task completed (tests skipped: code execution disabled)", level="warning")
+                else:
+                    target_task.status = "failed"
+                    overall_status = "failed"
                     log("VERIFY", "Task static validation failed", level="error")
 
             elif test_result.status == "passed":
@@ -646,10 +659,10 @@ class TaskImplementationService:
 
                     # F. Validate repair
                     ProjectContextManager.invalidate_project_context(project.id)
-                    current_validation = run_safe_validation(project_dir)
+                    current_validation = await asyncio.to_thread(run_safe_validation, project_dir)
 
                     # G. Re-test
-                    current_test_result = run_safe_tests(project_dir)
+                    current_test_result = await asyncio.to_thread(run_safe_tests, project_dir)
 
                     attempt_record = RepairAttempt(
                         attempt_number=attempt,

@@ -153,13 +153,22 @@ def create_app() -> FastAPI:
 
     @application.get("/api/health")
     async def health_check():
-        provider = get_ai_provider()
-        return {
-            "status": "healthy",
-            "service": "ROGERS AI Project Orchestrator",
-            "version": "0.1.0",
-            "active_provider": provider.name,
-        }
+        try:
+            provider = get_ai_provider()
+            return {
+                "status": "healthy",
+                "service": "ROGERS AI Project Orchestrator",
+                "version": "0.1.0",
+                "active_provider": provider.name,
+            }
+        except Exception as exc:
+            return {
+                "status": "degraded",
+                "service": "ROGERS AI Project Orchestrator",
+                "version": "0.1.0",
+                "active_provider": None,
+                "provider_error": str(exc),
+            }
 
     # Serve built frontend if available
     frontend_dist = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"

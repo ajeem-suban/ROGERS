@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 from typing import List, Optional
 from pathlib import Path
@@ -595,7 +596,7 @@ async def get_git_status(project_id: str):
     project = ProjectStorage.get_by_id(project_id)
     if not project:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
-    return GitService.get_status(project)
+    return await asyncio.to_thread(GitService.get_status, project)
 
 
 @router.post("/{project_id}/git/init", response_model=GitStatusResponse)
@@ -605,7 +606,7 @@ async def init_git_repo(project_id: str, payload: Optional[GitInitRequest] = Non
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
     default_branch = payload.default_branch if payload else "main"
     try:
-        status_res = GitService.init_repo(project, default_branch=default_branch)
+        status_res = await asyncio.to_thread(GitService.init_repo, project, default_branch=default_branch)
         ProjectStorage.save(project)
         return status_res
     except (GitSecurityError, GitExecutionError) as e:
@@ -618,7 +619,7 @@ async def get_git_diff(project_id: str):
     if not project:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
     try:
-        return GitService.get_diff(project)
+        return await asyncio.to_thread(GitService.get_diff, project)
     except (GitSecurityError, GitExecutionError) as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
@@ -629,7 +630,9 @@ async def commit_git_changes(project_id: str, payload: GitCommitRequest):
     if not project:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
     try:
-        commit_res = GitService.commit_approved_changes(project, payload.message, payload.approved_files)
+        commit_res = await asyncio.to_thread(
+            GitService.commit_approved_changes, project, payload.message, payload.approved_files
+        )
         ProjectStorage.save(project)
         return commit_res
     except (GitSecurityError, GitExecutionError) as e:
@@ -642,7 +645,7 @@ async def add_git_remote(project_id: str, payload: GitRemoteAddRequest):
     if not project:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
     try:
-        rem_res = GitService.add_remote(project, payload.name, payload.url)
+        rem_res = await asyncio.to_thread(GitService.add_remote, project, payload.name, payload.url)
         ProjectStorage.save(project)
         return rem_res
     except (GitSecurityError, GitExecutionError) as e:
@@ -658,7 +661,13 @@ async def push_git_commit(project_id: str, payload: Optional[GitPushRequest] = N
     branch_name = payload.branch_name if payload else None
     auto_pub = payload.auto_publish if payload else False
     try:
-        push_res = GitService.push_to_remote(project, remote_name=remote_name, branch_name=branch_name, auto_publish=auto_pub)
+        push_res = await asyncio.to_thread(
+            GitService.push_to_remote,
+            project,
+            remote_name=remote_name,
+            branch_name=branch_name,
+            auto_publish=auto_pub,
+        )
         ProjectStorage.save(project)
         return push_res
     except (GitSecurityError, GitExecutionError) as e:
@@ -998,8 +1007,8 @@ async def run_project_tests(project_id: str):
         message="Running static validation and automated test suite...",
         agent="tester",
     )
-    validation = run_safe_validation(project_dir)
-    test_result = run_safe_tests(project_dir)
+    validation = await asyncio.to_thread(run_safe_validation, project_dir)
+    test_result = await asyncio.to_thread(run_safe_tests, project_dir)
 
     if validation.status == "failed":
         MissionEventBus.emit(
@@ -1125,8 +1134,8 @@ async def repair_project_issue(project_id: str, issue_id: str):
     )
 
     project_dir = resolve_project_dir(project)
-    validation = run_safe_validation(project_dir) if project_dir.is_dir() else None
-    test_result = run_safe_tests(project_dir) if project_dir.is_dir() else None
+    validation = await asyncio.to_thread(run_safe_validation, project_dir) if project_dir.is_dir() else None
+    test_result = await asyncio.to_thread(run_safe_tests, project_dir) if project_dir.is_dir() else None
 
     passed = (
         validation is not None

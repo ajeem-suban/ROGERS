@@ -302,7 +302,7 @@ class NatashaRomanoffAgent(BaseAvengerAgent):
         # 1. Execute actual local tests (never merely predicted)
         executed_test_result: TestResult
         if project_dir.is_dir():
-            executed_test_result = run_safe_tests(project_dir)
+            executed_test_result = await asyncio.to_thread(run_safe_tests, project_dir)
         else:
             executed_test_result = TestResult(
                 status="no_tests",

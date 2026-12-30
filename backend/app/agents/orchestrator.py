@@ -10,6 +10,7 @@ from ..models import Project, DevelopmentTask
 from ..storage import ProjectStorage
 from ..scaffolder import GENERATED_BASE_DIR, slugify
 from ..implementation.service import TaskImplementationService, PathSecurityError, TaskImplementationError
+from ..providers.resolver import get_user_ai_provider
 from ..mission.graph import DependencyGraph
 from .models import (
     ParallelMissionConfig,
@@ -108,7 +109,6 @@ class MultiAgentOrchestrator:
             remaining.difference_update(current_batch)
 
         # 3. Build ParallelPlanItems
-        arch_agent = ArchitectureAgent()
         plan_items: List[ParallelPlanItem] = []
         for stage_idx, batch in enumerate(batches):
             for tid in batch:
@@ -330,18 +330,38 @@ class MultiAgentOrchestrator:
         lock = _get_parallel_lock(project_id)
         async with lock:
             try:
+                project = ProjectStorage.get_by_id(project_id)
+                if not project or not project.blueprint:
+                    return
+
+                try:
+                    owner_provider = get_user_ai_provider(project.owner_user_id)
+                except Exception as prov_exc:
+                    state = MultiAgentOrchestrator.get_state(project)
+                    state.status = "failed"
+                    state.error_message = f"Failed to resolve AI provider: {prov_exc}"
+                    state.logs.append(AgentLogEntry(
+                        timestamp=datetime.now(timezone.utc).strftime("%H:%M:%S"),
+                        agent_id="agent_reviewer_01",
+                        role="reviewer",
+                        level="error",
+                        message=state.error_message,
+                    ))
+                    MultiAgentOrchestrator._save_state(project, state)
+                    return
+
                 # Specialized agent instances
-                researcher = ResearchAgent()
-                architect = ArchitectureAgent()
-                testers = TestingAgent()
-                reviewers = ReviewAgent()
+                researcher = ResearchAgent(provider=owner_provider)
+                architect = ArchitectureAgent(provider=owner_provider)
+                testers = TestingAgent(provider=owner_provider)
+                reviewers = ReviewAgent(provider=owner_provider)
                 dev_pool = [
-                    DevelopmentAgent(agent_id="agent_dev_alpha", name="War Machine Alpha"),
-                    DevelopmentAgent(agent_id="agent_dev_beta", name="Iron Patriot Beta"),
-                    DevelopmentAgent(agent_id="agent_dev_gamma", name="Hulkbuster Gamma")
+                    DevelopmentAgent(agent_id="agent_dev_alpha", name="War Machine Alpha", provider=owner_provider),
+                    DevelopmentAgent(agent_id="agent_dev_beta", name="Iron Patriot Beta", provider=owner_provider),
+                    DevelopmentAgent(agent_id="agent_dev_gamma", name="Hulkbuster Gamma", provider=owner_provider)
                 ]
 
-                impl_service = TaskImplementationService()
+                impl_service = TaskImplementationService(provider=owner_provider)
 
                 while True:
                     project = ProjectStorage.get_by_id(project_id)

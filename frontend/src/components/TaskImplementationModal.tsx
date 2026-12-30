@@ -447,6 +447,8 @@ export const TaskImplementationModal: React.FC<TaskImplementationModalProps> = (
                         ? 'bg-emerald-950 text-emerald-300 border-emerald-700'
                         : result.test_result.status === 'failed'
                         ? 'bg-rose-950 text-rose-300 border-rose-700'
+                        : result.test_result.status === 'blocked'
+                        ? 'bg-amber-950 text-amber-300 border-amber-700'
                         : 'bg-slate-800 text-slate-300 border-slate-700'
                     }`}>
                       STATUS: {result.test_result.status.toUpperCase()}
@@ -477,8 +479,14 @@ export const TaskImplementationModal: React.FC<TaskImplementationModalProps> = (
                   </div>
 
                   {result.test_result.failure_summary && (
-                    <div className="p-3 rounded bg-rose-950/40 border border-rose-900/50 text-xs font-mono text-rose-300">
-                      <span className="font-bold block mb-1">FAILURES DETECTED:</span>
+                    <div className={`p-3 rounded border text-xs font-mono ${
+                      result.test_result.status === 'blocked'
+                        ? 'bg-amber-950/40 border-amber-900/50 text-amber-300'
+                        : 'bg-rose-950/40 border-rose-900/50 text-rose-300'
+                    }`}>
+                      <span className="font-bold block mb-1">
+                        {result.test_result.status === 'blocked' ? 'TEST EXECUTION NOTICE:' : 'FAILURES DETECTED:'}
+                      </span>
                       <p>{result.test_result.failure_summary}</p>
                     </div>
                   )}
@@ -497,7 +505,13 @@ export const TaskImplementationModal: React.FC<TaskImplementationModalProps> = (
                       <div key={idx} className="p-3 rounded bg-slate-950/90 border border-slate-800 text-xs font-mono space-y-1">
                         <div className="flex items-center justify-between text-slate-300 font-bold">
                           <span>Attempt {att.attempt_number}/3: {att.summary}</span>
-                          <span className={att.test_result.status === 'passed' ? 'text-emerald-400' : 'text-rose-400'}>
+                          <span className={
+                            att.test_result.status === 'passed'
+                              ? 'text-emerald-400'
+                              : att.test_result.status === 'blocked'
+                              ? 'text-amber-400'
+                              : 'text-rose-400'
+                          }>
                             {att.test_result.status.toUpperCase()}
                           </span>
                         </div>

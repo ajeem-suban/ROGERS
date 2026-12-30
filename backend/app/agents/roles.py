@@ -7,7 +7,6 @@ from pathlib import Path
 
 from ..models import Project, DevelopmentTask
 from ..providers.base import AIProvider
-from ..providers.factory import get_ai_provider
 from ..implementation.models import (
     ImplementationProposal,
     FileOperation,
@@ -33,7 +32,7 @@ class BaseSpecializedAgent:
         self.current_task_title: Optional[str] = None
         self.tasks_completed = 0
         self.recent_logs: List[str] = []
-        self.provider = provider or get_ai_provider()
+        self.provider: Optional[AIProvider] = provider
 
     def get_info(self) -> AgentInfo:
         return AgentInfo(
@@ -149,6 +148,9 @@ class DevelopmentAgent(BaseSpecializedAgent):
         self.current_task_id = task.id
         self.current_task_title = task.title
         self.log(f"Generating implementation for '{task.title}'")
+
+        if self.provider is None:
+            raise RuntimeError("DevelopmentAgent has no configured AI provider.")
 
         proposal = await self.provider.generate_task_implementation(
             task_title=task.title,
