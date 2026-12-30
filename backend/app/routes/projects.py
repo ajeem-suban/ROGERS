@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import asynccontextmanager
 import ipaddress
 import uuid
 from typing import List, Optional
@@ -78,6 +79,25 @@ from ..security.dependencies import _is_auth_required_for_projects, get_optional
 from ..security.models import UserProfile
 from ..orchestrator import BlueprintOrchestrator, OrchestratorError
 from ..scaffolder import ProjectScaffolder, GENERATED_BASE_DIR, resolve_project_dir, slugify
+
+
+_PROJECT_OP_LOCKS: dict[str, asyncio.Lock] = {}
+
+
+@asynccontextmanager
+async def _project_op_guard(project_id: str):
+    """Per-project mutual exclusion guard returning HTTP 409 when another op is active."""
+    lock = _PROJECT_OP_LOCKS.setdefault(project_id, asyncio.Lock())
+    if lock.locked():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Another operation is already running on project '{project_id}'.",
+        )
+    await lock.acquire()
+    try:
+        yield
+    finally:
+        lock.release()
 
 
 def _is_loopback_client(request: Request) -> bool:
@@ -293,35 +313,37 @@ async def scaffold_project(project_id: str):
 
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_project(project_id: str):
-    deleted = ProjectStorage.delete(project_id)
-    if not deleted:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
-    return None
+    async with _project_op_guard(project_id):
+        deleted = ProjectStorage.delete(project_id)
+        if not deleted:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
+        return None
 
 
 @router.post("/{project_id}/tasks/{task_id}/implement", response_model=TaskImplementationResult)
 async def implement_task(project_id: str, task_id: str):
     from ..ai.checkpointing import TaskExecutionGuard
 
-    project = ProjectStorage.get_by_id(project_id)
-    if not project:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
+    async with _project_op_guard(project_id):
+        project = ProjectStorage.get_by_id(project_id)
+        if not project:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
 
-    if not TaskExecutionGuard.acquire(project.id, task_id):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Task '{task_id}' is already executing.",
-        )
-    service = TaskImplementationService()
-    try:
-        result = await service.implement_task(project, task_id)
-        return result
-    except PathSecurityError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-    except TaskImplementationError as e:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
-    finally:
-        TaskExecutionGuard.release(project.id, task_id)
+        if not TaskExecutionGuard.acquire(project.id, task_id):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Task '{task_id}' is already executing.",
+            )
+        service = TaskImplementationService()
+        try:
+            result = await service.implement_task(project, task_id)
+            return result
+        except PathSecurityError as e:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        except TaskImplementationError as e:
+            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+        finally:
+            TaskExecutionGuard.release(project.id, task_id)
 
 
 def _find_project_task(project: Project, task_id: str):
@@ -618,85 +640,91 @@ async def get_mission_report(project_id: str):
 
 @router.get("/{project_id}/git/status", response_model=GitStatusResponse)
 async def get_git_status(project_id: str):
-    project = ProjectStorage.get_by_id(project_id)
-    if not project:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
-    return await asyncio.to_thread(GitService.get_status, project)
+    async with _project_op_guard(project_id):
+        project = ProjectStorage.get_by_id(project_id)
+        if not project:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
+        return await asyncio.to_thread(GitService.get_status, project)
 
 
 @router.post("/{project_id}/git/init", response_model=GitStatusResponse)
 async def init_git_repo(project_id: str, payload: Optional[GitInitRequest] = None):
-    project = ProjectStorage.get_by_id(project_id)
-    if not project:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
-    default_branch = payload.default_branch if payload else "main"
-    try:
-        status_res = await asyncio.to_thread(GitService.init_repo, project, default_branch=default_branch)
-        ProjectStorage.save(project)
-        return status_res
-    except (GitSecurityError, GitExecutionError) as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    async with _project_op_guard(project_id):
+        project = ProjectStorage.get_by_id(project_id)
+        if not project:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
+        default_branch = payload.default_branch if payload else "main"
+        try:
+            status_res = await asyncio.to_thread(GitService.init_repo, project, default_branch=default_branch)
+            ProjectStorage.update(project_id, lambda latest: setattr(latest, "publishing_history", project.publishing_history))
+            return status_res
+        except (GitSecurityError, GitExecutionError) as e:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 
 @router.get("/{project_id}/git/diff", response_model=GitDiffResponse)
 async def get_git_diff(project_id: str):
-    project = ProjectStorage.get_by_id(project_id)
-    if not project:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
-    try:
-        return await asyncio.to_thread(GitService.get_diff, project)
-    except (GitSecurityError, GitExecutionError) as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    async with _project_op_guard(project_id):
+        project = ProjectStorage.get_by_id(project_id)
+        if not project:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
+        try:
+            return await asyncio.to_thread(GitService.get_diff, project)
+        except (GitSecurityError, GitExecutionError) as e:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 
 @router.post("/{project_id}/git/commit", response_model=GitCommitResponse)
 async def commit_git_changes(project_id: str, payload: GitCommitRequest):
-    project = ProjectStorage.get_by_id(project_id)
-    if not project:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
-    try:
-        commit_res = await asyncio.to_thread(
-            GitService.commit_approved_changes, project, payload.message, payload.approved_files
-        )
-        ProjectStorage.save(project)
-        return commit_res
-    except (GitSecurityError, GitExecutionError) as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    async with _project_op_guard(project_id):
+        project = ProjectStorage.get_by_id(project_id)
+        if not project:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
+        try:
+            commit_res = await asyncio.to_thread(
+                GitService.commit_approved_changes, project, payload.message, payload.approved_files
+            )
+            ProjectStorage.update(project_id, lambda latest: setattr(latest, "publishing_history", project.publishing_history))
+            return commit_res
+        except (GitSecurityError, GitExecutionError) as e:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 
 @router.post("/{project_id}/git/remote", response_model=RemoteConfig)
 async def add_git_remote(project_id: str, payload: GitRemoteAddRequest):
-    project = ProjectStorage.get_by_id(project_id)
-    if not project:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
-    try:
-        rem_res = await asyncio.to_thread(GitService.add_remote, project, payload.name, payload.url)
-        ProjectStorage.save(project)
-        return rem_res
-    except (GitSecurityError, GitExecutionError) as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    async with _project_op_guard(project_id):
+        project = ProjectStorage.get_by_id(project_id)
+        if not project:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
+        try:
+            rem_res = await asyncio.to_thread(GitService.add_remote, project, payload.name, payload.url)
+            ProjectStorage.update(project_id, lambda latest: setattr(latest, "publishing_history", project.publishing_history))
+            return rem_res
+        except (GitSecurityError, GitExecutionError) as e:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 
 @router.post("/{project_id}/git/push", response_model=GitPushResponse)
 async def push_git_commit(project_id: str, payload: Optional[GitPushRequest] = None):
-    project = ProjectStorage.get_by_id(project_id)
-    if not project:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
-    remote_name = payload.remote_name if payload else "origin"
-    branch_name = payload.branch_name if payload else None
-    auto_pub = payload.auto_publish if payload else False
-    try:
-        push_res = await asyncio.to_thread(
-            GitService.push_to_remote,
-            project,
-            remote_name=remote_name,
-            branch_name=branch_name,
-            auto_publish=auto_pub,
-        )
-        ProjectStorage.save(project)
-        return push_res
-    except (GitSecurityError, GitExecutionError) as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    async with _project_op_guard(project_id):
+        project = ProjectStorage.get_by_id(project_id)
+        if not project:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
+        remote_name = payload.remote_name if payload else "origin"
+        branch_name = payload.branch_name if payload else None
+        auto_pub = payload.auto_publish if payload else False
+        try:
+            push_res = await asyncio.to_thread(
+                GitService.push_to_remote,
+                project,
+                remote_name=remote_name,
+                branch_name=branch_name,
+                auto_publish=auto_pub,
+            )
+            ProjectStorage.update(project_id, lambda latest: setattr(latest, "publishing_history", project.publishing_history))
+            return push_res
+        except (GitSecurityError, GitExecutionError) as e:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 
 @router.get("/{project_id}/git/publishing-history", response_model=List[PublishingHistoryEntry])
@@ -1014,6 +1042,11 @@ async def list_project_issues(project_id: str):
 @router.post("/{project_id}/test-run")
 async def run_project_tests(project_id: str):
     """Runs static validation and automated pytest suite on the generated project."""
+    async with _project_op_guard(project_id):
+        return await _run_project_tests_locked(project_id)
+
+
+async def _run_project_tests_locked(project_id: str):
     project = ProjectStorage.get_by_id(project_id)
     if not project:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")
@@ -1107,6 +1140,11 @@ async def run_project_tests(project_id: str):
 @router.post("/{project_id}/issues/{issue_id}/repair")
 async def repair_project_issue(project_id: str, issue_id: str):
     """Triggers HULK SMASH repair workflow for a specific Red Siren issue and validates the fix."""
+    async with _project_op_guard(project_id):
+        return await _repair_project_issue_locked(project_id, issue_id)
+
+
+async def _repair_project_issue_locked(project_id: str, issue_id: str):
     project = ProjectStorage.get_by_id(project_id)
     if not project:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{project_id}' not found.")

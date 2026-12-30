@@ -3,7 +3,7 @@ import os
 import threading
 import time
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Callable, Dict, List, Optional
 from datetime import datetime, timezone
 
 from .models import Project
@@ -74,6 +74,21 @@ class ProjectStorage:
             raw[project.id] = project.model_dump()
             _save_projects_dict(raw)
             return project
+
+    @staticmethod
+    def update(project_id: str, updater: Callable[[Project], None]) -> Optional[Project]:
+        """Re-reads the latest project under _STORAGE_LOCK, applies updater, and saves atomically."""
+        with _STORAGE_LOCK:
+            raw = _load_projects_dict()
+            data = raw.get(project_id)
+            if not data:
+                return None
+            latest = Project.model_validate(data)
+            updater(latest)
+            latest.updated_at = datetime.now(timezone.utc).isoformat()
+            raw[project_id] = latest.model_dump()
+            _save_projects_dict(raw)
+            return latest
 
     @staticmethod
     def delete(project_id: str) -> bool:

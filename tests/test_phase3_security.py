@@ -154,3 +154,38 @@ def test_f7_run_safe_validation_passes_sanitized_env(tmp_path, monkeypatch):
     assert captured["env"] is not None
     assert "ROGERS_MASTER_KEY" not in captured["env"]
     assert "UNLISTED_SECRET_VAR" not in captured["env"]
+
+
+@pytest.mark.asyncio
+async def test_f4_project_op_guard_returns_409_when_busy():
+    from fastapi import HTTPException
+    from backend.app.routes.projects import _project_op_guard
+
+    pid = "proj-f4-busy"
+    async with _project_op_guard(pid):
+        with pytest.raises(HTTPException) as exc_info:
+            async with _project_op_guard(pid):
+                pass
+    assert exc_info.value.status_code == 409
+
+
+def test_f4_storage_update_preserves_newer_concurrent_changes(tmp_path, monkeypatch):
+    from backend.app import storage as st
+
+    monkeypatch.setattr(st, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(st, "PROJECTS_FILE", tmp_path / "projects.json")
+
+    orig = Project(id="proj-f4-upd", name="Original", idea="idea1")
+    st.ProjectStorage.save(orig)
+
+    # Simulate another request updating name before our update runs
+    newer = st.ProjectStorage.get_by_id("proj-f4-upd")
+    assert newer is not None
+    newer.name = "Updated By Other Request"
+    st.ProjectStorage.save(newer)
+
+    # Our targeted update should preserve the newer name while updating status
+    updated = st.ProjectStorage.update("proj-f4-upd", lambda p: setattr(p, "status", "completed"))
+    assert updated is not None
+    assert updated.name == "Updated By Other Request"
+    assert updated.status == "completed"
