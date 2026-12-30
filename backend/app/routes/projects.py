@@ -1,6 +1,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 import ipaddress
+import os
 import uuid
 from typing import List, Optional
 from pathlib import Path
@@ -706,6 +707,14 @@ async def add_git_remote(project_id: str, payload: GitRemoteAddRequest):
 
 @router.post("/{project_id}/git/push", response_model=GitPushResponse)
 async def push_git_commit(project_id: str, payload: Optional[GitPushRequest] = None):
+    if (
+        os.getenv("ROGERS_ALLOW_GIT_PUSH", "").lower() != "true"
+        or os.getenv("ROGERS_ENV", "").lower() == "production"
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Git push is disabled on this server (requires ROGERS_ALLOW_GIT_PUSH=true outside production).",
+        )
     async with _project_op_guard(project_id):
         project = ProjectStorage.get_by_id(project_id)
         if not project:

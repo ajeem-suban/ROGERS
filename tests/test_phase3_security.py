@@ -189,3 +189,54 @@ def test_f4_storage_update_preserves_newer_concurrent_changes(tmp_path, monkeypa
     assert updated is not None
     assert updated.name == "Updated By Other Request"
     assert updated.status == "completed"
+
+
+@pytest.mark.asyncio
+async def test_git_push_disabled_by_default_returns_403_before_git(monkeypatch):
+    from unittest.mock import patch
+
+    monkeypatch.delenv("ROGERS_ALLOW_GIT_PUSH", raising=False)
+    monkeypatch.setenv("ROGERS_ENV", "development")
+    transport = ASGITransport(app=app, client=("127.0.0.1", 54321))
+    with patch("backend.app.routes.projects.GitService.push_to_remote") as mock_push:
+        async with AsyncClient(transport=transport, base_url="http://test") as ac:
+            res = await ac.post("/api/projects/any-id/git/push")
+    assert res.status_code == 403
+    assert "ROGERS_ALLOW_GIT_PUSH" in res.json()["detail"]
+    mock_push.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_git_push_disabled_in_production_returns_403(monkeypatch):
+    from unittest.mock import patch
+
+    monkeypatch.setenv("ROGERS_ALLOW_GIT_PUSH", "true")
+    monkeypatch.setenv("ROGERS_ENV", "production")
+    monkeypatch.setenv("ROGERS_REQUIRE_AUTH", "false")
+    transport = ASGITransport(app=app, client=("127.0.0.1", 54321))
+    with patch("backend.app.routes.projects.GitService.push_to_remote") as mock_push:
+        async with AsyncClient(transport=transport, base_url="http://test") as ac:
+            res = await ac.post("/api/projects/any-id/git/push")
+    assert res.status_code == 403
+    mock_push.assert_not_called()
+
+
+def test_run_git_command_sets_git_terminal_prompt_zero(tmp_path):
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    from backend.app.git.service import run_git_command
+
+    captured = {}
+
+    def fake_run(cmd, **kwargs):
+        captured["env"] = kwargs.get("env")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    with (
+        patch("backend.app.git.service.is_git_installed", return_value=True),
+        patch("backend.app.git.service.subprocess.run", side_effect=fake_run),
+    ):
+        run_git_command(tmp_path, ["status"])
+
+    assert captured["env"] is not None
+    assert captured["env"]["GIT_TERMINAL_PROMPT"] == "0"

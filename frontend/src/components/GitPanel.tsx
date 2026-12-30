@@ -507,7 +507,7 @@ export const GitPanel: React.FC<GitPanelProps> = ({ project, onRefreshProject })
                 <span>{isPushing ? 'Publishing...' : 'Push Verified Commits'}</span>
               </button>
               <span className="text-[10px] font-mono text-slate-500 block text-center">
-                Uses Git Credential Manager / SSH securely.
+                Disabled by default on servers (requires ROGERS_ALLOW_GIT_PUSH=true outside production).
               </span>
             </div>
           </div>

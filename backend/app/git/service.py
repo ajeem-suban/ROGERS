@@ -119,6 +119,8 @@ def run_git_command(repo_path: Path, args: List[str], timeout: float = 30.0) -> 
         raise GitExecutionError("Git CLI is not installed or not available in system PATH.")
 
     cmd = ["git"] + args
+    env = os.environ.copy()
+    env["GIT_TERMINAL_PROMPT"] = "0"
     try:
         proc = subprocess.run(
             cmd,
@@ -128,6 +130,7 @@ def run_git_command(repo_path: Path, args: List[str], timeout: float = 30.0) -> 
             text=True,
             timeout=timeout,
             shell=False,
+            env=env,
             encoding="utf-8",
             errors="replace"
         )
