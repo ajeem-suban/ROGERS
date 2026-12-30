@@ -46,7 +46,7 @@ const MOCK_PROVIDERS = [
     requires_account_id: false,
     supports_live_verification: true,
     consumes_inference_usage: false,
-    default_model: 'llama-3.1-8b-instant',
+    default_model: 'openai/gpt-oss-20b',
     required_fields: ['api_key'],
     optional_fields: [],
   },

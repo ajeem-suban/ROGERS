@@ -12,13 +12,13 @@ class GroqProvider(OpenAICompatibleProvider):
     def __init__(
         self,
         api_key: Optional[str] = None,
-        model: str = "llama-3.3-70b-versatile",
+        model: Optional[str] = None,
     ):
         key = api_key if api_key is not None else os.getenv("GROQ_API_KEY", "")
 
         super().__init__(
             api_key=key,
-            model=model,
+            model=model or os.getenv("ROGERS_GROQ_MODEL", "openai/gpt-oss-120b"),
             endpoint="https://api.groq.com/openai/v1/chat/completions",
             provider_name="Groq",
         )

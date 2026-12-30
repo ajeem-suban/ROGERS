@@ -29,32 +29,11 @@ from ..storage import ProjectStorage
 
 MAX_REPAIR_ATTEMPTS = 3
 MAX_SUBPROCESS_OUTPUT_CHARS = 25000
-_SENSITIVE_ENV_PREFIXES = (
-    "ROGERS_",
-    "OPENAI_",
-    "GROQ_",
-    "GEMINI_",
-    "ANTHROPIC_",
-    "OPENROUTER_",
-    "CLOUDFLARE_",
-    "HUGGINGFACE_",
-    "GOOGLE_",
-    "HF_",
-)
-
-
 def _build_sanitized_subprocess_env(work_dir: Path) -> Dict[str, str]:
     """Builds a minimal, secret-free environment for running generated project tests."""
-    env: Dict[str, str] = {}
-    for k, v in os.environ.items():
-        upper = k.upper()
-        if any(upper.startswith(pref) for pref in _SENSITIVE_ENV_PREFIXES):
-            continue
-        if "SECRET" in upper or "TOKEN" in upper or "API_KEY" in upper or "PASSWORD" in upper:
-            continue
-        env[k] = v
-    existing_pythonpath = env.get("PYTHONPATH", "")
-    env["PYTHONPATH"] = f"{work_dir}{os.pathsep}{existing_pythonpath}" if existing_pythonpath else str(work_dir)
+    keep = ("PATH", "SYSTEMROOT", "TEMP", "TMP")
+    env = {k: os.environ[k] for k in keep if k in os.environ}
+    env["PYTHONPATH"] = str(work_dir)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     return env
 
@@ -210,6 +189,17 @@ def run_safe_tests(project_dir: Path, timeout: float = 30.0) -> TestResult:
             tests_failed=0,
             tests_skipped=0,
             failure_summary="No tests discovered in project repository."
+        )
+
+    # Generated tests are untrusted code: run them only on your own machine.
+    if (os.getenv("ROGERS_ALLOW_CODE_EXEC", "").lower() != "true"
+            or os.getenv("ROGERS_ENV", "").lower() == "production"):
+        return TestResult(
+            status="no_tests", exit_code=0,
+            stdout="Test execution is disabled on this server.", stderr="",
+            duration_seconds=0.0, tests_total=0, tests_passed=0,
+            tests_failed=0, tests_skipped=0,
+            failure_summary="Test execution is disabled on this server.",
         )
 
     backend_dir = resolved_root / "backend"

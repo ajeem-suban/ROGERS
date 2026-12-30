@@ -42,7 +42,7 @@ const DEFAULT_MODELS_BY_PROVIDER: Record<string, string> = {
   openai: 'gpt-4o-mini',
   gemini: 'gemini-2.5-flash',
   anthropic: 'claude-3-5-haiku-latest',
-  groq: 'llama-3.1-8b-instant',
+  groq: 'openai/gpt-oss-20b',
   openrouter: 'openai/gpt-4o-mini',
   cloudflare: '@cf/meta/llama-3.1-8b-instruct',
   huggingface: 'meta-llama/Meta-Llama-3-8B-Instruct',

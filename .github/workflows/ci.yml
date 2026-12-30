@@ -30,6 +30,8 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r backend/requirements.txt bandit ruff semgrep
       - name: Run pytest (including credential & contract tests)
+        env:
+          ROGERS_ALLOW_CODE_EXEC: "true"
         run: pytest -q
       - name: Run Bandit security scan
         run: bandit -r backend/app -ll

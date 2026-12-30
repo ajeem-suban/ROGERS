@@ -73,6 +73,30 @@ def test_safe_test_runner_pass_and_fail(tmp_path):
     assert res_fail.failure_summary is not None
 
 
+def test_safe_test_runner_hides_fake_secrets_from_generated_tests(tmp_path, monkeypatch):
+    monkeypatch.setenv("ROGERS_ALLOW_CODE_EXEC", "true")
+    monkeypatch.setenv("ROGERS_ENV", "development")
+    monkeypatch.setenv("FAKE_UNLISTED_CRED", "do-not-leak-value-12345")
+    monkeypatch.setenv("ROGERS_MASTER_KEY", "fake-master-key-value")
+
+    test_proj = tmp_path / "secret_proj"
+    tests_dir = test_proj / "backend" / "tests"
+    tests_dir.mkdir(parents=True)
+    (tests_dir / "test_env_isolation.py").write_text(
+        "import os\n"
+        "def test_secrets_hidden():\n"
+        "    assert 'FAKE_UNLISTED_CRED' not in os.environ\n"
+        "    assert 'ROGERS_MASTER_KEY' not in os.environ\n",
+        encoding="utf-8",
+    )
+
+    res = run_safe_tests(test_proj)
+    assert res.status == "passed"
+    assert res.tests_passed == 1
+    assert "do-not-leak-value-12345" not in res.stdout
+    assert "fake-master-key-value" not in res.stdout
+
+
 @pytest.mark.asyncio
 async def test_failure_analysis_and_repair_provider():
     provider = BuiltinProvider()
