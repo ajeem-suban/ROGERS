@@ -587,7 +587,9 @@ async def download_package(project_id: str, version: Optional[str] = None):
             detail="No delivery package exists for this project. Please generate a package first."
         )
 
-    dist_root = (Path(__file__).resolve().parent.parent.parent.parent / "dist_packages").resolve()
+    from ..delivery import service as delivery_service
+
+    dist_root = delivery_service.DIST_PACKAGES_DIR.resolve()
     pkg_path = Path(selected_meta.package_path).resolve()
     if not pkg_path.is_relative_to(dist_root):
         raise HTTPException(

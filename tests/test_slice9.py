@@ -16,7 +16,8 @@ from fastapi.testclient import TestClient
 
 from backend.app.main import app
 from backend.app.storage import ProjectStorage
-from backend.app.scaffolder import GENERATED_BASE_DIR, slugify
+from backend.app import scaffolder
+from backend.app.scaffolder import slugify
 from backend.app.models import Project, Blueprint, TechStack, Architecture, DevelopmentTask
 from backend.app.deployment.models import (
     DeploymentPlatform,
@@ -39,7 +40,7 @@ def test_project(tmp_path):
     proj_id = "test-proj-deploy-001"
     proj_name = "Avengers Tactical Defense Grid"
     slug = slugify(proj_name)
-    proj_dir = GENERATED_BASE_DIR / slug
+    proj_dir = scaffolder.GENERATED_BASE_DIR / f"{slug}-{proj_id}"
     
     # Clean previous artifacts if any
     if proj_dir.exists():

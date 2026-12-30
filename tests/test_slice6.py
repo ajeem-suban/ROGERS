@@ -220,8 +220,10 @@ def test_git_init_status_diff_and_commit_flow(client):
     assert entries[0]["commit_hash"] == c_data["commit_hash"]
 
 
-def test_push_gate_blocks_unverified_project(client):
+def test_push_gate_blocks_unverified_project(client, monkeypatch):
     """Guarantees push operation is strictly blocked if project has no verified tasks."""
+    monkeypatch.setenv("ROGERS_ALLOW_GIT_PUSH", "true")
+    monkeypatch.setenv("ROGERS_ENV", "development")
     project = create_slice6_test_project(name="Unverified Push Gate Test", is_verified=False)
 
     # Init repo & commit locally
