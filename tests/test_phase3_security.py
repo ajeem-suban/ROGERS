@@ -240,3 +240,32 @@ def test_run_git_command_sets_git_terminal_prompt_zero(tmp_path):
 
     assert captured["env"] is not None
     assert captured["env"]["GIT_TERMINAL_PROMPT"] == "0"
+
+
+def test_detector_uses_real_techstack_fields(tmp_path):
+    from backend.app.deployment.detector import StackDetector
+    from backend.app.models import Architecture, Blueprint, TechStack
+
+    bp_py = Blueprint(
+        summary="Py app",
+        requirements=[],
+        tech_stack=TechStack(backend="FastAPI", frontend="React", database="SQLite", ai="Builtin"),
+        architecture=Architecture(description="Arch", components=["API"]),
+        development_tasks=[],
+        next_steps=[],
+    )
+    det_py = StackDetector.detect(tmp_path, bp_py)
+    assert det_py.language == "python"
+    assert det_py.framework == "fastapi"
+
+    bp_node = Blueprint(
+        summary="Node app",
+        requirements=[],
+        tech_stack=TechStack(backend="Node.js Express (TypeScript)", frontend="React", database="Postgres", ai="None"),
+        architecture=Architecture(description="Arch", components=["Web"]),
+        development_tasks=[],
+        next_steps=[],
+    )
+    det_node = StackDetector.detect(tmp_path, bp_node)
+    assert det_node.language == "typescript"
+    assert det_node.framework == "react"

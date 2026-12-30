@@ -64,13 +64,23 @@ class StackDetector:
         # 3. Fallback to Blueprint metadata if available
         if blueprint and blueprint.tech_stack:
             ts = blueprint.tech_stack
-            lang = (ts.language or "python").lower()
-            framework = (ts.framework or "fastapi").lower()
-            
-            is_node = any(k in lang or k in framework for k in ["node", "react", "typescript", "javascript", "vue", "next"])
+            backend_str = (ts.backend or "").lower()
+            frontend_str = (ts.frontend or "").lower()
+            combined = f"{backend_str} {frontend_str}"
+
+            node_tokens = ("node", "express", "nestjs", "nextjs", "next.js", "nuxt")
+            is_node_backend = any(tok in backend_str for tok in node_tokens)
+            is_python_backend = any(tok in backend_str for tok in ("python", "fastapi", "django", "flask"))
+            is_node = is_node_backend or (
+                not is_python_backend
+                and any(tok in combined for tok in ("react", "vue", "typescript", "javascript", "node"))
+            )
             if is_node:
+                framework = (
+                    "react" if "react" in frontend_str else ("vue" if "vue" in frontend_str else "node")
+                )
                 return ProjectStackDetection(
-                    language="typescript" if "typescript" in lang else "javascript",
+                    language="typescript" if "typescript" in combined else "javascript",
                     framework=framework,
                     package_manager="npm",
                     build_command="npm run build",
@@ -81,12 +91,15 @@ class StackDetector:
                     required_env_vars=list(set(required_env_vars))
                 )
             else:
+                framework = (
+                    "django" if "django" in backend_str else ("flask" if "flask" in backend_str else "fastapi")
+                )
                 return ProjectStackDetection(
                     language="python",
                     framework=framework,
                     package_manager="pip",
                     build_command="pip install -r requirements.txt",
-                    start_command=f"uvicorn backend.app.main:app --host 0.0.0.0 --port 8000",
+                    start_command="uvicorn backend.app.main:app --host 0.0.0.0 --port 8000",
                     default_port=8000,
                     output_dir=None,
                     detected_configs=detected_configs,
