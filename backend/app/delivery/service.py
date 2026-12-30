@@ -523,10 +523,10 @@ def create_delivery_package(
                     file_path = root_path / file_name
                     if should_include_path(file_path, project_dir):
                         archive_path = file_path.relative_to(project_dir).as_posix()
-                        has_secret, reason = scan_file_for_secret_risk(file_path, archive_path)
+                        has_secret, secret_reason = scan_file_for_secret_risk(file_path, archive_path)
                         if has_secret:
                             raise PackagingError(
-                                f"Packaging blocked: secret risk detected in '{archive_path}' ({reason})"
+                                f"Packaging blocked: secret risk detected in '{archive_path}' ({secret_reason})"
                             )
                         zf.write(file_path, arcname=archive_path)
                         written_names.add(archive_path)

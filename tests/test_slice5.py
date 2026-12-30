@@ -15,7 +15,7 @@ from backend.app.models import (
     StageData
 )
 from backend.app.implementation.models import TaskImplementationResult, TestResult, ValidationResult
-from backend.app.scaffolder import GENERATED_BASE_DIR, slugify
+from backend.app.scaffolder import GENERATED_BASE_DIR, resolve_project_dir, slugify
 from backend.app.delivery.service import DIST_PACKAGES_DIR
 
 
@@ -139,7 +139,7 @@ def create_mock_project(
 
     if scaffold:
         # Create physical directory
-        proj_dir = GENERATED_BASE_DIR / slugify(name)
+        proj_dir = resolve_project_dir(project)
         proj_dir.mkdir(parents=True, exist_ok=True)
         (proj_dir / "backend").mkdir(parents=True, exist_ok=True)
         (proj_dir / "backend" / "requirements.txt").write_text("fastapi\nuvicorn\npytest\n", encoding="utf-8")
@@ -201,7 +201,7 @@ def test_successful_packaging_and_secret_exclusion(client):
         scaffold=True,
         task_status="verified"
     )
-    proj_dir = GENERATED_BASE_DIR / slugify(project.name)
+    proj_dir = resolve_project_dir(project)
 
     # Infiltrate simulated secrets, virtual environments, and caches
     (proj_dir / ".env").write_text("SUPER_SECRET_TOKEN=tactical_classified_key_12345", encoding="utf-8")

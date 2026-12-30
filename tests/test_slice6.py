@@ -13,7 +13,7 @@ from backend.app.models import (
     StageData
 )
 from backend.app.implementation.models import TaskImplementationResult, TestResult, ValidationResult
-from backend.app.scaffolder import GENERATED_BASE_DIR, slugify
+from backend.app.scaffolder import GENERATED_BASE_DIR, resolve_project_dir, slugify
 from backend.app.git.service import (
     is_git_installed,
     scan_file_for_secret_risk,
@@ -103,7 +103,7 @@ def create_slice6_test_project(name: str = "Git Defense Test Project", is_verifi
     ProjectStorage.save(project)
 
     # Physical directory
-    proj_dir = GENERATED_BASE_DIR / slugify(name)
+    proj_dir = resolve_project_dir(project)
     proj_dir.mkdir(parents=True, exist_ok=True)
     (proj_dir / "backend").mkdir(parents=True, exist_ok=True)
     (proj_dir / "backend" / "main.py").write_text("print('hello world')", encoding="utf-8")
@@ -191,7 +191,7 @@ def test_git_init_status_diff_and_commit_flow(client):
     assert diff_res.status_code == 200
 
     # 4. Attempt commit with secret-bearing file -> must be blocked
-    proj_dir = GENERATED_BASE_DIR / slugify(project.name)
+    proj_dir = resolve_project_dir(project)
     (proj_dir / ".env").write_text("SUPER_SECRET=classified", encoding="utf-8")
 
     blocked_commit = client.post(
