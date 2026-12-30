@@ -21,8 +21,8 @@ def resolve_project_dir(project: Project) -> Path:
 
     User-owned projects are isolated under:
         generated_projects/users/<owner_user_id>/<slug>-<project_id>
-    Legacy/local unauthenticated projects (owner_user_id is None) resolve under:
-        generated_projects/<slug>
+    Anonymous/unauthenticated projects (owner_user_id is None) resolve under:
+        generated_projects/<slug>-<project_id>
     """
     if not _SAFE_ID_RE.match(project.id):
         raise ValueError("Invalid project identifier.")
@@ -40,7 +40,7 @@ def resolve_project_dir(project: Project) -> Path:
         if not target.is_relative_to(owner_root):
             raise ValueError("Project workspace path traversal blocked.")
     else:
-        target = (base_resolved / project_slug).resolve()
+        target = (base_resolved / f"{project_slug}-{project.id}").resolve()
         if not target.is_relative_to(base_resolved):
             raise ValueError("Project workspace path traversal blocked.")
 
