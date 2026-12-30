@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Set
 
 from ..models import Project
+from ..git.service import scan_file_for_secret_risk
 from ..scaffolder import GENERATED_BASE_DIR, resolve_project_dir, slugify
 from .install_guide import build_installation_guide
 from .models import (
@@ -512,25 +513,35 @@ def create_delivery_package(
 
     files_count = 0
     written_names: Set[str] = set()
-    with zipfile.ZipFile(package_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        for root, dirs, files in os.walk(project_dir, followlinks=False):
-            root_path = Path(root)
-            dirs[:] = [d for d in dirs if d not in EXCLUDED_DIR_NAMES and not (root_path / d).is_symlink()]
+    try:
+        with zipfile.ZipFile(package_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            for root, dirs, files in os.walk(project_dir, followlinks=False):
+                root_path = Path(root)
+                dirs[:] = [d for d in dirs if d not in EXCLUDED_DIR_NAMES and not (root_path / d).is_symlink()]
 
-            for file_name in files:
-                file_path = root_path / file_name
-                if should_include_path(file_path, project_dir):
-                    archive_path = file_path.relative_to(project_dir).as_posix()
-                    zf.write(file_path, arcname=archive_path)
-                    written_names.add(archive_path)
-                    files_count += 1
+                for file_name in files:
+                    file_path = root_path / file_name
+                    if should_include_path(file_path, project_dir):
+                        archive_path = file_path.relative_to(project_dir).as_posix()
+                        has_secret, reason = scan_file_for_secret_risk(file_path, archive_path)
+                        if has_secret:
+                            raise PackagingError(
+                                f"Packaging blocked: secret risk detected in '{archive_path}' ({reason})"
+                            )
+                        zf.write(file_path, arcname=archive_path)
+                        written_names.add(archive_path)
+                        files_count += 1
 
-        if "VERIFICATION_REPORT.md" not in written_names:
-            zf.writestr("VERIFICATION_REPORT.md", report_content)
-            files_count += 1
-        if "SETUP_GUIDE.md" not in written_names:
-            zf.writestr("SETUP_GUIDE.md", "\n".join(setup_lines))
-            files_count += 1
+            if "VERIFICATION_REPORT.md" not in written_names:
+                zf.writestr("VERIFICATION_REPORT.md", report_content)
+                files_count += 1
+            if "SETUP_GUIDE.md" not in written_names:
+                zf.writestr("SETUP_GUIDE.md", "\n".join(setup_lines))
+                files_count += 1
+    except PackagingError:
+        if package_path.exists():
+            package_path.unlink(missing_ok=True)
+        raise
 
     # Verify CRC integrity and clean temporary extraction
     verify_zip_archive_integrity(package_path)

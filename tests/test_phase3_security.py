@@ -82,3 +82,37 @@ async def test_f6_provider_configuration_error_returns_503_safe_message(monkeypa
     assert res.status_code == 503
     assert fake_secret not in res.text
     assert "Missing key for provider" in res.json()["detail"]
+
+
+def test_f8_delivery_zip_blocks_secret_content_without_leaking_value(tmp_path, monkeypatch):
+    from backend.app.delivery import service as delivery_service
+    from backend.app.models import Architecture, Blueprint, DevelopmentTask, TechStack
+
+    fake_token = "ghp_" + "A" * 36
+    proj_dir = tmp_path / "gen" / "zip-sec-proj"
+    (proj_dir / "backend").mkdir(parents=True)
+    (proj_dir / "backend" / "config.py").write_text(f'TOKEN = "{fake_token}"\n', encoding="utf-8")
+
+    bp = Blueprint(
+        summary="Test",
+        requirements=["R1"],
+        tech_stack=TechStack(backend="FastAPI", frontend="React", database="SQLite", ai="Builtin"),
+        architecture=Architecture(description="Arch", components=["API"]),
+        development_tasks=[
+            DevelopmentTask(id="t1", title="T1", description="D1", priority="high", status="verified")
+        ],
+        next_steps=[],
+    )
+    proj = Project(id="proj-zip-sec", name="Zip Sec", idea="test", blueprint=bp)
+    monkeypatch.setattr(delivery_service, "resolve_project_dir", lambda _p: proj_dir)
+    monkeypatch.setattr(delivery_service, "GENERATED_BASE_DIR", tmp_path / "gen")
+    monkeypatch.setattr(delivery_service, "DIST_PACKAGES_DIR", tmp_path / "dist")
+
+    with pytest.raises(delivery_service.PackagingError) as exc_info:
+        delivery_service.create_delivery_package(proj)
+
+    msg = str(exc_info.value)
+    assert "backend/config.py" in msg
+    assert fake_token not in msg
+    # Partial ZIP must be deleted
+    assert list((tmp_path / "dist").rglob("*.zip")) == []
