@@ -44,7 +44,7 @@ def test_avengers_routes_enforce_ownership_and_auth(tmp_path, monkeypatch):
     ProjectStorage.save(private_proj)
     ProjectStorage.save(public_proj)
 
-    client = TestClient(app)
+    client = TestClient(app, client=("127.0.0.1", 50000))
 
     # 1. Unauthenticated access to private project MUST return 401 across all Avengers endpoints
     assert client.get(f"/api/projects/{private_proj.id}/avengers/status").status_code == 401

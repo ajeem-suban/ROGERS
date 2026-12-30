@@ -1,4 +1,5 @@
 import asyncio
+import ipaddress
 import uuid
 from typing import List, Optional
 from pathlib import Path
@@ -73,17 +74,41 @@ from ..ai.communication_manager import ROGERSAICommunicationManager
 from ..ai.models import AITeamConfig
 from ..storage import ProjectStorage
 from ..security.audit import log_security_event
-from ..security.dependencies import get_optional_user, verify_optional_csrf
+from ..security.dependencies import _is_auth_required_for_projects, get_optional_user, verify_optional_csrf
 from ..security.models import UserProfile
 from ..orchestrator import BlueprintOrchestrator, OrchestratorError
 from ..scaffolder import ProjectScaffolder, GENERATED_BASE_DIR, resolve_project_dir, slugify
+
+
+def _is_loopback_client(request: Request) -> bool:
+    """Checks the direct socket peer IP only (never trusts X-Forwarded-For)."""
+    host = (request.client.host if request.client else "").strip()
+    if not host:
+        return False
+    host_no_zone = host.split("%", 1)[0]
+    try:
+        return ipaddress.ip_address(host_no_zone).is_loopback
+    except ValueError:
+        return False
 
 
 def enforce_project_isolation(
     request: Request,
     user: Optional[UserProfile] = Depends(verify_optional_csrf),
 ) -> None:
-    """Enforces per-user project ownership and CSRF across all /api/projects routes."""
+    """Enforces loopback-only anonymous access, per-user ownership, and CSRF on /api/projects."""
+    if not _is_auth_required_for_projects() and not _is_loopback_client(request):
+        log_security_event(
+            "non_loopback_anon_denied",
+            user_id=user.id if user else None,
+            outcome="blocked",
+            detail=f"Rejected non-loopback request while ROGERS_REQUIRE_AUTH=false on {request.url.path}",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Authentication is disabled; /api/projects is restricted to loopback clients only.",
+        )
+
     project_id = request.path_params.get("project_id")
     if not project_id:
         return

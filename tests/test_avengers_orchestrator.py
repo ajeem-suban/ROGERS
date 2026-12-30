@@ -231,7 +231,7 @@ async def test_max_repair_attempts_prevents_infinite_loop(tmp_path, monkeypatch)
 
 def test_avengers_api_routes(tmp_path, monkeypatch):
     monkeypatch.setenv("ROGERS_DATA_DIR", str(tmp_path / "data"))
-    client = TestClient(app)
+    client = TestClient(app, client=("127.0.0.1", 50000))
 
     roster_res = client.get("/api/avengers/roster")
     assert roster_res.status_code == 200

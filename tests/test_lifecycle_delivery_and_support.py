@@ -190,7 +190,7 @@ async def test_workflow_a_and_b_full_lifecycle_delivery_and_versioned_support(tm
     assert len(project.package_versions) == 2
 
     # Verify authorized downloads for both v1.0.0 and v1.0.1 and unauthenticated rejection
-    client = TestClient(app)
+    client = TestClient(app, client=("127.0.0.1", 50000))
     assert client.get(f"/api/projects/{project.id}/package/download?version=v1.0.0").status_code == 401
     assert client.get(f"/api/projects/{project.id}/package/download?version=v1.0.0", cookies=cookies).status_code == 200
     assert client.get(f"/api/projects/{project.id}/package/download?version=v1.0.1", cookies=cookies).status_code == 200

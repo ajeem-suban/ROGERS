@@ -20,7 +20,7 @@ from backend.app.scaffolder import GENERATED_BASE_DIR, slugify
 
 @pytest.fixture
 def client():
-    return TestClient(app)
+    return TestClient(app, client=("127.0.0.1", 50000))
 
 
 def test_dependency_graph_valid_dag():

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import pytest
+from httpx import ASGITransport, AsyncClient
 
+from backend.app.main import app
 from backend.app.models import Project
 from backend.app.scaffolder import resolve_project_dir
 
@@ -18,3 +20,27 @@ def test_f3_anonymous_same_name_projects_use_distinct_directories():
     assert d1 != d2
     assert d1.name == "my-app-11111111-1111-1111-1111-111111111111"
     assert d2.name == "my-app-22222222-2222-2222-2222-222222222222"
+
+
+@pytest.mark.asyncio
+async def test_f1_non_loopback_rejected_when_auth_disabled_ignoring_xff(monkeypatch):
+    monkeypatch.setenv("ROGERS_REQUIRE_AUTH", "false")
+    transport = ASGITransport(app=app, client=("203.0.113.10", 54321))
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        res = await ac.get("/api/projects", headers={"X-Forwarded-For": "127.0.0.1"})
+        assert res.status_code == 403
+        res_post = await ac.post(
+            "/api/projects",
+            headers={"X-Forwarded-For": "127.0.0.1"},
+            json={"name": "External", "idea": "Should be blocked"},
+        )
+        assert res_post.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_f1_loopback_allowed_when_auth_disabled(monkeypatch):
+    monkeypatch.setenv("ROGERS_REQUIRE_AUTH", "false")
+    transport = ASGITransport(app=app, client=("127.0.0.1", 54321))
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        res = await ac.get("/api/projects")
+        assert res.status_code == 200

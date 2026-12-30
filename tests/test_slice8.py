@@ -32,7 +32,7 @@ from backend.app.agents.orchestrator import MultiAgentOrchestrator, MultiAgentOr
 
 @pytest.fixture
 def client():
-    return TestClient(app)
+    return TestClient(app, client=("127.0.0.1", 50000))
 
 
 def test_agent_registration_and_roles():

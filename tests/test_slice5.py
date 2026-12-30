@@ -21,7 +21,7 @@ from backend.app.delivery.service import DIST_PACKAGES_DIR
 
 @pytest.fixture
 def client():
-    return TestClient(app)
+    return TestClient(app, client=("127.0.0.1", 50000))
 
 
 @pytest.fixture
