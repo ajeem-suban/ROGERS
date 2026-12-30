@@ -6,7 +6,7 @@ import os
 from typing import Optional
 
 from .base import AIProvider
-from .factory import get_ai_provider
+from .factory import ProviderConfigurationError, get_ai_provider
 from .builtin_provider import BuiltinProvider
 from .ollama_provider import OllamaProvider
 from .groq_provider import GroqProvider
@@ -19,10 +19,6 @@ from .huggingface_provider import HuggingFaceProvider
 
 from ..security.stores import PreferencesStore
 from ..security.vault import VaultService
-
-
-class ProviderConfigurationError(ValueError):
-    """Raised when a user's selected inference provider is not configured."""
 
 
 CLOUD_INFERENCE_PROVIDERS = {

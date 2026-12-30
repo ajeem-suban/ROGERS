@@ -11,6 +11,10 @@ from .cloudflare_provider import CloudflareProvider
 from .huggingface_provider import HuggingFaceProvider
 
 
+class ProviderConfigurationError(ValueError):
+    """Raised when an AI provider is misconfigured or missing required credentials."""
+
+
 _CLOUD_PROVIDER_FACTORIES = {
     "groq": (GroqProvider, ("GROQ_API_KEY",)),
     "openai": (OpenAIProvider, ("OPENAI_API_KEY",)),
@@ -46,13 +50,13 @@ def get_ai_provider() -> AIProvider:
         factory_cls, required_vars = _CLOUD_PROVIDER_FACTORIES[provider_pref]
         missing = [var for var in required_vars if not os.getenv(var, "").strip()]
         if missing:
-            raise ValueError(
+            raise ProviderConfigurationError(
                 f"AI provider '{provider_pref}' is configured, but missing required "
                 f"environment variable(s): {', '.join(missing)}."
             )
         return factory_cls()
 
     supported = ", ".join(["builtin-expert", "ollama", *sorted(_CLOUD_PROVIDER_FACTORIES.keys())])
-    raise ValueError(
+    raise ProviderConfigurationError(
         f"Unknown ROGERS_AI_PROVIDER '{provider_pref}'. Supported values: {supported}."
     )

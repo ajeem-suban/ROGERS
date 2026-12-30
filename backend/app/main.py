@@ -8,7 +8,7 @@ from typing import List
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from .routes.projects import router as projects_router
 from .routes.health import router as health_router
@@ -17,7 +17,8 @@ from .routes.keys import router as keys_router
 from .routes.privacy import router as privacy_router
 from .routes.ai_team import router as ai_team_router
 from .routes.avengers import router as avengers_router
-from .providers.factory import get_ai_provider
+from .providers.factory import ProviderConfigurationError, get_ai_provider
+from .ai.rate_limits import sanitize_provider_message
 
 logging.basicConfig(
     level=logging.INFO,
@@ -143,6 +144,13 @@ def create_app() -> FastAPI:
         return response
 
     # Include API Routers
+    @application.exception_handler(ProviderConfigurationError)
+    async def handle_provider_configuration_error(_request: Request, exc: ProviderConfigurationError):
+        return JSONResponse(
+            status_code=503,
+            content={"detail": sanitize_provider_message(str(exc))},
+        )
+
     application.include_router(projects_router)
     application.include_router(health_router)
     application.include_router(auth_router)

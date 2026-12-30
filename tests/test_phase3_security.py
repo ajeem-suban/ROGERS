@@ -55,3 +55,30 @@ def test_f2_unused_vercel_provider_removed():
     assert not vp_path.exists()
     assert "VercelProvider" not in reg_text
     assert "vercel_provider" not in reg_text
+
+
+@pytest.mark.asyncio
+async def test_f6_provider_configuration_error_returns_503_safe_message(monkeypatch):
+    from backend.app.providers.factory import ProviderConfigurationError, get_ai_provider
+    from backend.app.providers.resolver import ProviderConfigurationError as ResolverPCE
+
+    assert ResolverPCE is ProviderConfigurationError
+
+    monkeypatch.setenv("ROGERS_AI_PROVIDER", "groq")
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    with pytest.raises(ProviderConfigurationError, match="GROQ_API_KEY"):
+        get_ai_provider()
+
+    fake_secret = "gsk_supersecret1234567890"
+    from unittest.mock import patch
+
+    transport = ASGITransport(app=app, client=("127.0.0.1", 54321))
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        with patch(
+            "backend.app.routes.projects.ProjectStorage.get_all",
+            side_effect=ProviderConfigurationError(f"Missing key for provider; token={fake_secret}"),
+        ):
+            res = await ac.get("/api/projects")
+    assert res.status_code == 503
+    assert fake_secret not in res.text
+    assert "Missing key for provider" in res.json()["detail"]
