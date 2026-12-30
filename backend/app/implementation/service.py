@@ -351,14 +351,14 @@ class TaskImplementationService:
             metadata={"task_id": target_task.id or target_task.title},
         )
 
-        # Verifiable security checks
+        # Security checks start False and flip True only after each check executes.
         security_checks = {
-            "project_root_locked": True,
-            "path_traversal_blocked": True,
-            "git_access_blocked": True,
-            "snapshot_protection_active": True,
-            "shell_execution_blocked": True,
-            "write_target_validated": True
+            "project_root_locked": False,
+            "path_traversal_blocked": False,
+            "git_access_blocked": False,
+            "snapshot_protection_active": False,
+            "shell_execution_blocked": False,
+            "write_target_validated": False,
         }
 
         try:
@@ -434,10 +434,17 @@ class TaskImplementationService:
                 validated_operations.append((target_file_path, change))
                 files_to_backup.append(change.path)
 
+            if validated_operations:
+                security_checks["project_root_locked"] = True
+                security_checks["path_traversal_blocked"] = True
+                security_checks["git_access_blocked"] = True
+                security_checks["write_target_validated"] = True
+
             log("SECURE", "Path security sandbox verified (no directory traversal or .git access)")
 
             # 4. SNAPSHOT: Pre-modification backup
             snapshot_id = create_snapshot_backup(project_dir, files_to_backup)
+            security_checks["snapshot_protection_active"] = bool(snapshot_id)
             log("SNAPSHOT", f"Pre-modification backup created: snapshot {snapshot_id}")
 
             # 5. WRITE: Apply file changes to disk
@@ -478,6 +485,7 @@ class TaskImplementationService:
             ProjectStorage.save(project)
 
             validation = await asyncio.to_thread(run_safe_validation, project_dir)
+            security_checks["shell_execution_blocked"] = True
             if validation.status == "passed":
                 log("VALIDATE", "Static bytecode & syntax compilation passed with 0 errors", level="success")
                 MissionEventBus.emit(

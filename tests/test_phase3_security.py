@@ -116,3 +116,16 @@ def test_f8_delivery_zip_blocks_secret_content_without_leaking_value(tmp_path, m
     assert fake_token not in msg
     # Partial ZIP must be deleted
     assert list((tmp_path / "dist").rglob("*.zip")) == []
+
+
+def test_f5_delivery_security_audit_defaults_false_without_evidence():
+    from backend.app.delivery.service import _derive_security_audit
+
+    proj = Project(id="proj-no-evidence", name="No Evidence", idea="test")
+    audit = _derive_security_audit(proj)["checks"]
+    assert audit["project_root_locked"] is False
+    assert audit["path_traversal_blocked"] is False
+    assert audit["git_access_blocked"] is False
+    assert audit["snapshot_protection_active"] is False
+    assert audit["shell_execution_blocked"] is False
+    assert audit["write_target_validated"] is False

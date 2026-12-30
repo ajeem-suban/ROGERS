@@ -133,12 +133,12 @@ def next_semantic_version(project: Project, bump: str = "patch") -> str:
 def _derive_security_audit(project: Project) -> Dict[str, Any]:
     """Derives truthful security audit results from recorded task and Avengers evidence."""
     audit: Dict[str, bool] = {
-        "project_root_locked": True,
-        "path_traversal_blocked": True,
-        "git_access_blocked": True,
-        "snapshot_protection_active": True,
-        "shell_execution_blocked": True,
-        "write_target_validated": True,
+        "project_root_locked": False,
+        "path_traversal_blocked": False,
+        "git_access_blocked": False,
+        "snapshot_protection_active": False,
+        "shell_execution_blocked": False,
+        "write_target_validated": False,
         "security_scan_executed": False,
         "security_scan_clean": False,
     }
